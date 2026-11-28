@@ -40,6 +40,13 @@ INSTALLED_APPS = [
 
     'rest_framework',
     'drf_spectacular',
+
+    'accounts.apps.AccountsConfig',
+    'subscriptions.apps.SubscriptionsConfig',
+    'calc.apps.CalcConfig',
+    'sharing.apps.SharingConfig',
+    'notifications.apps.NotificationsConfig',
+    'reports.apps.ReportsConfig',
 ]
 
 MIDDLEWARE = [
@@ -139,7 +146,3 @@ SPECTACULAR_SETTINGS = {
     'OAS_VERSION': '3.1.0',
     'SERVE_INCLUDE_SCHEMA': False,
 }
-
-# Timezone
-TIME_ZONE = 'UTC'
-USE_TZ = True
