@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom';
 import { AppLayout } from './layout/AppLayout';
+import { Dashboard } from './pages/Dashboard';
 import { Placeholder } from './pages/Placeholder';
 import { ru } from './i18n/ru';
 
@@ -10,7 +11,7 @@ export function App() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route index element={<Placeholder title={ru.nav.dashboard} />} />
+        <Route index element={<Dashboard />} />
         <Route path="subscriptions" element={<Placeholder title={ru.nav.subscriptions} />} />
         <Route path="shared" element={<Placeholder title={ru.nav.shared} />} />
         <Route path="reports" element={<Placeholder title={ru.nav.reports} />} />
