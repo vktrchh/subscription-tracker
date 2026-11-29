@@ -30,34 +30,26 @@ class AccessDeniedError(AccountError):
 
 def validate_email(email: str) -> str:
     if not email or not email.strip():
-        raise ValidationError("email is required")
+        raise ValidationError("Неверный e-mail или пароль")
     email = email.strip().lower()
     if "@" not in email or not _EMAIL_RE.match(email):
-        raise ValidationError("email must be a valid address containing '@'")
+        raise ValidationError("Некорректный адрес'")
     return email
 
 def validate_password(password: str, password_confirm: str | None = None) -> None:
     if not password:
-        raise ValidationError("password is required")
+        raise ValidationError("Неверный e-mail или пароль")
     if not _PASSWORD_RE.match(password):
         raise ValidationError(
-            "password must be 8–30 characters, latin letters and digits only"
+            "Пароль должен содержать не менее 8 и не более 30 латинских символов"
         )
     if password_confirm is not None and password != password_confirm:
-        raise ValidationError("passwords do not match")
+        raise ValidationError("Пароли не совпадают")
 
 def validate_currency(currency: str) -> str:
-    if not currency or not currency.strip():
-        raise ValidationError("base_currency is required")
+    if not (currency in SUPPORTED_CURRENCIES) or not (currency.strip() in SUPPORTED_CURRENCIES):
+        raise ValidationError("Валюта не поддерживается")
     return currency.strip().upper()
-
-def normalize_email(email: str) -> str:
-    if not email or not email.strip():
-        raise ValidationError("E-mail обязателен")
-    email = email.strip().lower()
-    if "@" not in email or not _EMAIL_RE.match(email):
-        raise ValidationError("Некорректный адрес")
-    return email
 
 class User(Protocol):
     id: int
@@ -107,6 +99,7 @@ class AccountService:
         self._hasher = password_hasher
         self._uow = unit_of_work
         self._audit = audit_logger
+        self._session = SessionStore()
 
 
     def register(self, email: str, password: str, password_confirm: str, base_currency: str):
@@ -135,7 +128,7 @@ class AccountService:
 
     def authenticate(self, email: str, password: str) -> UserDTO:
         try:
-            email_norm = normalize_email(email)
+            email_norm = validate_email(email)
         except ValidationError:
             raise InvalidCredentialsError("Неверный e-mail или пароль") from None
 
@@ -158,7 +151,7 @@ class AccountService:
     def set_base_currency(self, user, currency: str) -> UserDTO:
         if user is None:
             raise AuthenticationRequiredError()
-        new_currency = validate_currency(currency)  # F_Acc_10
+        new_currency = validate_currency(currency)
         with self._uow:
             self._users.update_base_currency(user.id, new_currency)
         self._audit.log(
