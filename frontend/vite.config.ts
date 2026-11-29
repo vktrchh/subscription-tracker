@@ -9,6 +9,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // Это нужно, чтобы сайт открывался в GitHub Codespaces: там адрес не localhost,
+    // и Vite по умолчанию такие запросы блокирует. На прод это не влияет, dev-сервер там не используется.
+    host: true,
+    allowedHosts: ['.app.github.dev'],
     proxy: {
       '/api': {
         // моментик: в хлд не сказано, на каком порту будет бэк в докере (там задача #2 ещё не сделана).
