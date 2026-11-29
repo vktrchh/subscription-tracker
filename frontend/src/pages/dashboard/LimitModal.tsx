@@ -1,5 +1,6 @@
 import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { useState } from 'react';
+import { currencySymbol } from '../../components/money';
 import { palette } from '../../theme';
 import { checkLimit } from './limit';
 
@@ -42,7 +43,7 @@ export function LimitModal({ opened, onClose, currentLimit, currency, onSave }: 
           Когда расходы за месяц превысят эту сумму, на обзоре появится предупреждение.
         </Text>
         <TextInput
-          label={`Сумма лимита, ${currency}`}
+          label={`Сумма лимита, ${currencySymbol(currency)}`}
           placeholder="Например, 5000"
           value={value}
           onChange={(e) => {
