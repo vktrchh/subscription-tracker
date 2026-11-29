@@ -1,0 +1,82 @@
+import re
+from dataclasses import dataclass
+from datetime import datetime
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_PASSWORD_RE = re.compile(r"^[A-Za-z0-9]{8,30}$")
+
+class RegistrationError(ValueError):
+    pass
+
+class ValidationError(RegistrationError):
+    pass
+
+class EmailAlreadyExistsError(RegistrationError):
+    pass
+
+def _validate_email(email: str) -> str:
+    if not email or not email.strip():
+        raise ValidationError("email is required")
+    email = email.strip().lower()
+    if "@" not in email or not _EMAIL_RE.match(email):
+        raise ValidationError("email must be a valid address containing '@'")
+    return email
+
+def _validate_password(password: str, password_confirm: str | None = None) -> None:
+    if not password:
+        raise ValidationError("password is required")
+    if not _PASSWORD_RE.match(password):
+        raise ValidationError(
+            "password must be 8–30 characters, latin letters and digits only"
+        )
+    if password_confirm is not None and password != password_confirm:
+        raise ValidationError("passwords do not match")
+
+def _validate_currency(currency: str) -> str:
+    if not currency or not currency.strip():
+        raise ValidationError("base_currency is required")
+    return currency.strip().upper()
+
+class AccountService:
+    def __init__(self, user_repository, password_hasher, unit_of_work, audit_logger):
+        self._users = user_repository
+        self._hasher = password_hasher
+        self._uow = unit_of_work
+        self._audit = audit_logger
+
+
+    def register(self, email: str, password: str, password_confirm: str, base_currency: str):
+        email = _validate_email(email)
+        _validate_password(password, password_confirm)
+        base_currency = _validate_currency(base_currency)
+
+        if self._users.get_by_email(email) is not None:
+            raise EmailAlreadyExistsError(f"user with email {email!r} already exists")
+
+        password_hash = self._hasher.hash(password)
+        user = self._users.create(
+            email=email,
+            password_hash=password_hash,
+            base_currency=base_currency,
+            created_at=datetime.utcnow(),
+        )
+
+        self._audit.log(
+            event="user_registered",
+            user_id=getattr(user, "id", None),
+            email=email,
+        )
+
+        return user
+
+    def authenticate(self, email: str, password: str):
+        ...
+
+    def logout(self, user) -> None:
+        ...
+
+    def set_base_currency(self, user, currency: str) -> None:
+        ...
+
+    def delete_account(self, user) -> None:
+        ...
