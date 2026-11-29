@@ -18,6 +18,10 @@ export type ChargeItem = {
   // Если подписка общая, тут лежит именно доля пользователя, а не полная цена.
   isShared: boolean;
   members: string[];
+  // Если у подписки идёт пробный период, бэк отдаёт дату его конца и цену после него (F_Calc_5).
+  // В поле amount при этом уже лежит эффективная стоимость (во время триала), её считает бэк.
+  trialEndsOn?: string;
+  priceAfterTrial?: string;
 };
 
 export type CalendarDay = { date: string; items: ChargeItem[] };
@@ -54,7 +58,7 @@ export const mockOverview: OverviewData = {
       ],
       9: [{ id: 5, name: 'ChatGPT', category: 'Работа', amount: '20.00', currency: 'USD', isShared: false, members: [] }],
       14: [{ id: 6, name: 'Тренажёрный зал', category: 'Спорт', amount: '2500.00', currency: 'RUB', isShared: false, members: [] }],
-      21: [{ id: 7, name: 'Кинопоиск', category: 'Развлечения', amount: '399.00', currency: 'RUB', isShared: false, members: [] }],
+      21: [{ id: 7, name: 'Кинопоиск', category: 'Развлечения', amount: '0.00', currency: 'RUB', isShared: false, members: [], trialEndsOn: d(21), priceAfterTrial: '399.00' }],
     };
     return { ...day, items: byDay[i] ?? [] };
   }),
@@ -64,3 +68,16 @@ export const mockOverview: OverviewData = {
     count: 6 + (i % 4),
   })),
 };
+
+// ВРЕМЕННО: притворяемся бэком, когда пользователь меняет лимит.
+// Сумму превышения в реальности считает бэк (в интерфейсе деньги не считаем, см. задачу #17),
+// а тут пришлось посчитать самой, потому что бэка нет. Считаю в копейках целыми числами,
+// чтобы не было ошибок округления. Когда появится PUT /settings/limit, удалить эту функцию.
+const toCents = (v: string) => Math.round(Number(v) * 100);
+const fromCents = (c: number) => (c / 100).toFixed(2);
+
+export function mockSaveLimit(data: OverviewData, limit: string | null): OverviewData {
+  if (limit === null) return { ...data, limit: null, overLimit: null };
+  const over = toCents(data.monthTotal) - toCents(limit);
+  return { ...data, limit, overLimit: over > 0 ? fromCents(over) : null };
+}

@@ -5,6 +5,8 @@ import { formatMoney } from '../../components/money';
 import { palette } from '../../theme';
 import type { CalendarDay } from '../../mocks/overview';
 
+// моментик: подписки со статусом «приостановлена» или «отменена» (F_Sub_13, F_Sub_14) здесь не показываем:
+// считаем, что бэк сам не отдаёт их в календаре списаний. Надо уточнить у Вики/Viglitch.
 // Цвета карточек по категориям. моментик: категории у пользователя свои (F_Sub_17), так что
 // сопоставление "категория → цвет" надо будет делать иначе: например, по номеру категории по кругу.
 // Пока для заглушек просто крутим три цвета.
@@ -78,6 +80,21 @@ export function CalendarStrip({ days }: { days: CalendarDay[] }) {
               {item.category}
               {item.isShared ? ' · ваша доля' : ''}
             </Text>
+            {/* Пробный период (F_Calc_5): списывается цена триала, а после него — обычная. Пишем словами. */}
+            {item.trialEndsOn && item.priceAfterTrial && (
+              // Обычный Badge у Mantine обрезает длинный текст многоточием, а нам нужно, чтобы он переносился,
+              // поэтому тут простая плашка.
+              <Text
+                size="xs"
+                fw={700}
+                mt={6}
+                px={10}
+                py={4}
+                style={{ background: palette.onColor, color: 'white', borderRadius: 14, display: 'inline-block' }}
+              >
+                Пробный период до {dayjs(item.trialEndsOn).format('D MMMM')}, потом {formatMoney(item.priceAfterTrial, item.currency)}
+              </Text>
+            )}
             {item.members.length > 0 && (
               <Avatar.Group mt={8}>
                 {item.members.slice(0, 3).map((m) => (

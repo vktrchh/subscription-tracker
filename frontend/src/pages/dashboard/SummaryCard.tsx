@@ -1,4 +1,4 @@
-import { Badge, Group, Progress, Stack, Text } from '@mantine/core';
+import { Button, Group, Progress, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import dayjs from 'dayjs';
 import { formatMoney } from '../../components/money';
@@ -7,7 +7,7 @@ import type { OverviewData } from '../../mocks/overview';
 
 // Большая жёлтая карточка с суммой в месяц и в год. Крупными делаем только цифры:
 // длинные русские слова крупным шрифтом на 360 px дали бы горизонтальную прокрутку.
-export function SummaryCard({ data }: { data: OverviewData }) {
+export function SummaryCard({ data, onEditLimit }: { data: OverviewData; onEditLimit: () => void }) {
   const { baseCurrency: cur } = data;
   const hasLimit = data.limit !== null;
   const isOver = data.overLimit !== null;
@@ -33,32 +33,36 @@ export function SummaryCard({ data }: { data: OverviewData }) {
 
       {data.staleRateDate && (
         // Про неактуальный курс пишем словами, а не только цветом (F_Calc_7).
-        <Badge color="dark" variant="filled" size="lg" style={{ alignSelf: 'flex-start', textTransform: 'none', height: 'auto', padding: '6px 12px', whiteSpace: 'normal' }}>
+        <Text
+          size="xs"
+          fw={700}
+          px={12}
+          py={6}
+          style={{ background: palette.onColor, color: 'white', borderRadius: 16, alignSelf: 'flex-start' }}
+        >
           Курс валют неактуален, взят на {dayjs(data.staleRateDate).format('D MMMM')}
-        </Badge>
+        </Text>
       )}
 
-      {hasLimit && (
-        <Stack gap={6}>
-          <Group justify="space-between" wrap="nowrap">
-            <Text size="sm" fw={600} inherit>
-              Лимит на месяц
-            </Text>
+      <Stack gap={6}>
+        <Group justify="space-between" wrap="nowrap">
+          <Text size="sm" fw={600} inherit>
+            {hasLimit ? `Лимит на месяц: ${formatMoney(data.limit!, cur)}` : 'Месячный лимит не задан'}
+          </Text>
+          <Button size="compact-sm" color="dark" onClick={onEditLimit}>
+            {hasLimit ? 'Изменить' : 'Задать'}
+          </Button>
+        </Group>
+        {hasLimit && <Progress value={percent} color="dark" size="md" aria-label="Расходы относительно лимита" />}
+        {isOver && (
+          <Group gap={6} wrap="nowrap" align="flex-start">
+            <IconAlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
             <Text size="sm" fw={700} inherit>
-              {formatMoney(data.limit!, cur)}
+              Лимит превышен на {formatMoney(data.overLimit!, cur)}
             </Text>
           </Group>
-          <Progress value={percent} color="dark" size="md" aria-label="Расходы относительно лимита" />
-          {isOver && (
-            <Group gap={6} wrap="nowrap" align="flex-start">
-              <IconAlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-              <Text size="sm" fw={700} inherit>
-                Лимит превышен на {formatMoney(data.overLimit!, cur)}
-              </Text>
-            </Group>
-          )}
-        </Stack>
-      )}
+        )}
+      </Stack>
     </Stack>
   );
 }

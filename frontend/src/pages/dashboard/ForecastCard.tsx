@@ -1,17 +1,20 @@
-import { SegmentedControl, Stack, Text, Title } from '@mantine/core';
+import { Select, Stack, Text, Title } from '@mantine/core';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatMoney } from '../../components/money';
+import { plural } from '../../components/plural';
 import { palette } from '../../theme';
 import type { ForecastMonth } from '../../mocks/overview';
 
 // Прогноз: сумма и количество списаний по месяцам (F_Calc_8–F_Calc_10).
-// Горизонт делаю от 1 до 12 месяцев. В задаче #20 написано не расширять до 24, пока не решат
-// расхождение F_Calc_8 / NF_Perf_2 (это задача #27 у Вики). Кнопки 3/6/12 — просто удобные
-// значения из диапазона 1–12.
-// моментик: в хлд сказано "от 1 до 12", а не "только 3, 6 или 12". Может, нужен выбор любого числа?
-const horizons = ['3', '6', '12'];
+// В хлд горизонт «от 1 до 12 месяцев», поэтому сделала выбор любого числа от 1 до 12.
+// В задаче #20 сказано не расширять до 24, пока не решат расхождение F_Calc_8 / NF_Perf_2
+// (это задача #27 у Вики). Поэтому выше 12 списка нет.
+const horizonOptions = Array.from({ length: 12 }, (_, i) => ({
+  value: String(i + 1),
+  label: `${i + 1} ${plural(i + 1, 'месяц', 'месяца', 'месяцев')}`,
+}));
 
 export function ForecastCard({ months, currency }: { months: ForecastMonth[]; currency: string }) {
   const [horizon, setHorizon] = useState('6');
@@ -25,12 +28,13 @@ export function ForecastCard({ months, currency }: { months: ForecastMonth[]; cu
   return (
     <Stack gap="md" p="lg" style={{ background: palette.card, borderRadius: 28 }}>
       <Title order={3}>Прогноз расходов</Title>
-      <SegmentedControl
-        fullWidth
+      <Select
+        label="На сколько месяцев вперёд"
         value={horizon}
-        onChange={setHorizon}
-        data={horizons.map((h) => ({ value: h, label: `${h} мес.` }))}
-        aria-label="Горизонт прогноза"
+        onChange={(v) => v && setHorizon(v)}
+        data={horizonOptions}
+        allowDeselect={false}
+        comboboxProps={{ withinPortal: true }}
       />
       <div style={{ width: '100%', height: 240 }}>
         <ResponsiveContainer>
