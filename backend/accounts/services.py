@@ -1,7 +1,6 @@
 import re
 from dataclasses import dataclass
 from typing import Protocol
-from datetime import datetime
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PASSWORD_RE = re.compile(r"^[A-Za-z0-9]{8,30}$")
@@ -30,7 +29,7 @@ class AccessDeniedError(AccountError):
 
 def validate_email(email: str) -> str:
     if not email or not email.strip():
-        raise ValidationError("Неверный e-mail или пароль")
+        raise ValidationError("Некорректный адрес")
     email = email.strip().lower()
     if "@" not in email or not _EMAIL_RE.match(email):
         raise ValidationError("Некорректный адрес'")
@@ -38,7 +37,7 @@ def validate_email(email: str) -> str:
 
 def validate_password(password: str, password_confirm: str | None = None) -> None:
     if not password:
-        raise ValidationError("Неверный e-mail или пароль")
+        raise ValidationError("Пароль должен содержать не менее 8 и не более 30 латинских символов")
     if not _PASSWORD_RE.match(password):
         raise ValidationError(
             "Пароль должен содержать не менее 8 и не более 30 латинских символов"
@@ -47,9 +46,12 @@ def validate_password(password: str, password_confirm: str | None = None) -> Non
         raise ValidationError("Пароли не совпадают")
 
 def validate_currency(currency: str) -> str:
-    if not (currency in SUPPORTED_CURRENCIES) or not (currency.strip() in SUPPORTED_CURRENCIES):
+    if currency is None or not isinstance(currency, str) or not currency.strip():
+        return DEFAULT_CURRENCY
+    normalized = currency.strip().upper()
+    if normalized not in SUPPORTED_CURRENCIES:
         raise ValidationError("Валюта не поддерживается")
-    return currency.strip().upper()
+    return normalized
 
 class User(Protocol):
     id: int
@@ -57,7 +59,6 @@ class User(Protocol):
     password_hash: str
     base_currency: str
     is_active: bool
-    created_at: datetime
 
 
 class UserRepository(Protocol):
@@ -102,29 +103,39 @@ class AccountService:
         self._session = SessionStore()
 
 
-    def register(self, email: str, password: str, password_confirm: str, base_currency: str):
+    def register(
+        self,
+        email: str,
+        password: str,
+        password_confirm: str,
+        base_currency: str | None = None,
+    ) -> UserDTO:
         email = validate_email(email)
         validate_password(password, password_confirm)
-        base_currency = validate_currency(base_currency)
+        currency = validate_currency(base_currency)
 
         if self._users.get_by_email(email) is not None:
-            raise EmailAlreadyExistsError(f"user with email {email!r} already exists")
+            raise EmailAlreadyExistsError(
+                "Пользователь с таким адресом уже существует"
+            )
 
         password_hash = self._hasher.hash(password)
-        user = self._users.create(
-            email=email,
-            password_hash=password_hash,
-            base_currency=base_currency,
-            created_at=datetime.utcnow(),
-        )
+
+        with self._uow:
+            user = self._users.create(
+                email=email,
+                password_hash=password_hash,
+                base_currency=currency,
+            )
 
         self._audit.log(
-            event="user_registered",
-            user_id=getattr(user, "id", None),
-            email=email,
+            event="account_registered",
+            user_id=user.id,
+            email=user.email,
+            at=self._clock.now(),
         )
 
-        return user
+        return UserDTO(id=user.id, email=user.email, base_currency=user.base_currency)
 
     def authenticate(self, email: str, password: str) -> UserDTO:
         try:
