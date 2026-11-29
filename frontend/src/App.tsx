@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import { AppLayout } from './layout/AppLayout';
 import { Placeholder } from './pages/Placeholder';
+import { Shared } from './pages/Shared';
 import { ru } from './i18n/ru';
 
 // Пока все маршруты открытые, потому что логина ещё нет (#18).
@@ -12,7 +13,7 @@ export function App() {
       <Route element={<AppLayout />}>
         <Route index element={<Placeholder title={ru.nav.dashboard} />} />
         <Route path="subscriptions" element={<Placeholder title={ru.nav.subscriptions} />} />
-        <Route path="shared" element={<Placeholder title={ru.nav.shared} />} />
+        <Route path="shared" element={<Shared />} />
         <Route path="reports" element={<Placeholder title={ru.nav.reports} />} />
         <Route path="settings" element={<Placeholder title={ru.nav.settings} />} />
         <Route path="*" element={<Placeholder title={ru.errors.notFound} />} />
