@@ -3,8 +3,10 @@ import { useDisclosure } from '@mantine/hooks';
 import { NavLink as RouterLink, Outlet } from 'react-router-dom';
 import { ru } from '../i18n/ru';
 
-// ВОПРОС: набор пунктов меню придуман по модулям из HLD (Calc, Sub, Share, Rep, Acc).
-// Надо сверить с ФС, как должна выглядеть навигация, и с тем, что делает Valmiro в #18/#19.
+// Пункты меню придумала сама по модулям из хлд (Calc, Sub, Share, Rep, Acc),
+// потому что готовой структуры навигации в документе нет.
+// моментик: надо сверить с ФС и с тем, что делает Шеллер в #18/#19, чтобы не получилось
+// два разных меню.
 const links = [
   { to: '/', label: ru.nav.dashboard },
   { to: '/subscriptions', label: ru.nav.subscriptions },
@@ -19,7 +21,8 @@ export function AppLayout() {
   return (
     <AppShell
       header={{ height: 56 }}
-      // На узких экранах меню сворачивается — иначе на 360 px будет горизонтальная прокрутка (NF_Usab_2).
+      // На узких экранах меню прячется за бургер, иначе на 360 px вылезет
+      // горизонтальная прокрутка, а по NF_Usab_2 её быть не должно.
       navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }}
       padding="md"
     >

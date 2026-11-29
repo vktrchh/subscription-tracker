@@ -13,6 +13,8 @@ import { App } from './App';
 import { queryClient } from './queryClient';
 import { theme } from './theme';
 
+// Тут всё собрано в кучу: кэш запросов, тема Mantine, русские даты (неделя с понедельника),
+// уведомления и роутер. Порядок обёрток не случайный: роутеру нужен доступ ко всему остальному.
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
