@@ -128,3 +128,60 @@ class AuditLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.operation} {self.entity_type}#{self.entity_id} ({self.user})"
+
+
+
+class SubscriptionMember(models.Model):
+    class Role(models.TextChoices):
+        OWNER = "Владелец"
+        MEMBER = "Участник"
+
+    class Status(models.TextChoices):
+        PENDING = "Приглашён"
+        ACTIVE = "Активен"
+        DECLINED = "Отклонён"
+        LEFT = "Вышел"
+
+    subscription = models.ForeignKey(
+        Subscription,
+        on_delete=models.CASCADE,
+        related_name="members",
+        verbose_name="Подписка",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="shared_subscriptions",
+        verbose_name="Участник",
+    )
+    role = models.CharField(max_length=10, choices=Role.choices, default=Role.MEMBER)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+
+    share_amount = models.DecimalField(
+        "Доля (в валюте подписки)",
+        max_digits=9, decimal_places=2, null=True, blank=True,
+    )
+    share_percent = models.DecimalField(
+        "Доля (%)",
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+    )
+
+    invited_at = models.DateTimeField(auto_now_add=True)
+    joined_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Участник подписки"
+        verbose_name_plural = "Участники подписок"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["subscription", "user"],
+                name="uniq_subscription_member",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "status"], name="idx_member_user_status"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} -> {self.subscription} ({self.status})"
