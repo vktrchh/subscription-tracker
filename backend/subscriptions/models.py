@@ -105,6 +105,19 @@ class Subscription(models.Model):
         ]
         ordering = ["-created_at"]
 
+    class SplitType(models.TextChoices):
+        NONE = "none", "Не делится"
+        EQUAL = "equal", "Поровну"
+        PERCENT = "percent", "По процентам"
+        EXACT = "exact", "Точными суммами"
+        WEIGHT = "weight", "По долям"
+
+    is_shared = models.BooleanField("Общая", default=False)
+    split_type = models.CharField(
+        "Способ деления", max_length=10,
+        choices=SplitType.choices, default=SplitType.NONE,
+    )
+
     def __str__(self) -> str:
         return self.name
 
