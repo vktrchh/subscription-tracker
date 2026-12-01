@@ -1,5 +1,6 @@
+import { apiClient } from '../api/client';
 import { useState, useEffect } from 'react';
-import { Switch, Button, Group, Text, Alert, Stack, Loader, Paper, Title } from '@mantine/core';
+import { Switch, Button, Group, Alert, Stack, Loader, Title } from '@mantine/core';
 
 // We define this ourselves because schema.d.ts is empty.
 // Adjust 'reminders_enabled' if your team decides to use a different name later.
@@ -17,22 +18,20 @@ export function NotificationPreferences() {
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        // The HLD says GET /me returns user settings
-        const response = await fetch('/api/v1/me', {
+        // Use the new apiClient! It automatically handles /api/v1, cookies, and errors.
+        const data = await apiClient<NotificationSettings>('/me', {
           method: 'GET',
-          credentials: 'include', // Required for session cookies (HLD 6.1)
         });
         
-        if (!response.ok) throw new Error('Failed to load');
-        
-        const data = await response.json();
-        
         // Assuming the backend returns something like { ..., reminders_enabled: true }
-        // Fallback to false if it's not set
         setRemindersEnabled(data.reminders_enabled || false);
-      } catch (error) {
+      } catch (error: any) {
         console.error(error);
-        setMessage({ type: 'error', text: 'Could not load current settings.' });
+        // Show the specific error from the backend if it exists
+        setMessage({ 
+          type: 'error', 
+          text: error.detail || 'Could not load current settings.' 
+        });
       } finally {
         setIsLoading(false);
       }
@@ -47,25 +46,19 @@ export function NotificationPreferences() {
     setMessage(null);
 
     try {
-      // HLD 6.2 says PUT /api/v1/settings/notifications
-      const response = await fetch('/api/v1/settings/notifications', {
+      // Use the new apiClient for PUT request
+      await apiClient('/settings/notifications', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          // Note: If your backend needs a CSRF token, you'll need to add 'X-CSRFToken' here later.
-        },
-        credentials: 'include',
         body: JSON.stringify({ reminders_enabled: remindersEnabled }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to save');
-      }
-
       setMessage({ type: 'success', text: 'Preferences saved successfully!' });
-    } catch (error) {
+    } catch (error: any) {
       console.error(error);
-      setMessage({ type: 'error', text: 'Failed to save preferences. Please try again.' });
+      setMessage({ 
+        type: 'error', 
+        text: error.detail || 'Failed to save preferences. Please try again.' 
+      });
     } finally {
       setIsSaving(false);
     }
