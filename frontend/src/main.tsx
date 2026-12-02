@@ -12,17 +12,16 @@ import '@mantine/core/styles.css';
 import '@mantine/dates/styles.css';
 import '@mantine/notifications/styles.css';
 
-// --- ADDED I18N IMPORTS ---
+// i18n
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { ru } from './i18n/ru';
-// --------------------------
 
 import { App } from './App';
 import { queryClient } from './queryClient';
 import { theme } from './theme';
+import { AuthProvider } from './context/AuthContext'; // <-- Import AuthProvider
 
-// Initialize i18next BEFORE the app renders
 i18n
   .use(initReactI18next)
   .init({
@@ -44,9 +43,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <MantineProvider theme={theme} forceColorScheme="dark">
         <DatesProvider settings={{ locale: 'ru', firstDayOfWeek: 1 }}>
           <Notifications position="top-right" />
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
+          <AuthProvider> {/* <-- Wrap the app */}
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </AuthProvider>
         </DatesProvider>
       </MantineProvider>
     </QueryClientProvider>
