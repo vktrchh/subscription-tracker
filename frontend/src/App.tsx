@@ -5,20 +5,21 @@ import { Placeholder } from './pages/Placeholder';
 import { Shared } from './pages/Shared';
 import { ru } from './i18n/ru';
 import Settings from './pages/Settings';
-// 1. Import your new Subscriptions page
 import Subscriptions from './pages/Subscriptions'; 
+// 1. Make sure this import exists
+import Reports from './pages/Reports'; 
 
 export function App() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={<Dashboard />} />
-        
-        {/* 2. Replace the Placeholder with the new Subscriptions component */}
         <Route path="subscriptions" element={<Subscriptions />} />
-        
         <Route path="shared" element={<Shared />} />
-        <Route path="reports" element={<Placeholder title={ru.nav.reports} />} />
+        
+        {/* 2. Make sure this line is changed from <Placeholder ... /> to <Reports /> */}
+        <Route path="reports" element={<Reports />} /> 
+        
         <Route path="settings" element={<Settings />} /> 
         <Route path="*" element={<Placeholder title={ru.errors.notFound} />} />
       </Route>
