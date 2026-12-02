@@ -1,6 +1,7 @@
 import { Table, Badge, Text, ActionIcon, Menu } from '@mantine/core';
-import { Subscription } from '../api/types';
 import { IconDotsVertical, IconTrash, IconPlayerPause, IconPlayerPlay } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
+import { Subscription } from '../api/types';
 
 interface Props {
   subscriptions: Subscription[];
@@ -18,15 +19,17 @@ const getStatusColor = (status: string) => {
 };
 
 export function SubscriptionTable({ subscriptions, onDelete, onTogglePause }: Props) {
+  const { t } = useTranslation();
+
   const rows = subscriptions.map((sub) => (
     <Table.Tr key={sub.id}>
       <Table.Td>{sub.name}</Table.Td>
       <Table.Td>{sub.cost} {sub.currency}</Table.Td>
-      <Table.Td>{sub.periodicity}</Table.Td>
+      <Table.Td>{t(`subscriptions.periodicity.${sub.periodicity}`)}</Table.Td>
       <Table.Td>{new Date(sub.next_charge_date).toLocaleDateString()}</Table.Td>
       <Table.Td>
         <Badge color={getStatusColor(sub.status)}>
-          {sub.status}
+          {t(`subscriptions.statuses.${sub.status}`)}
         </Badge>
       </Table.Td>
       <Table.Td>
@@ -37,25 +40,25 @@ export function SubscriptionTable({ subscriptions, onDelete, onTogglePause }: Pr
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
-            <Menu.Item>Edit</Menu.Item>
+            <Menu.Item>{t('subscriptions.actions.edit')}</Menu.Item>
             
             <Menu.Item 
               leftSection={sub.status === 'PAUSED' ? <IconPlayerPlay size={14} /> : <IconPlayerPause size={14} />}
               onClick={() => onTogglePause(sub.id, sub.status)}
             >
-              {sub.status === 'PAUSED' ? 'Resume' : 'Pause'}
+              {sub.status === 'PAUSED' ? t('subscriptions.actions.resume') : t('subscriptions.actions.pause')}
             </Menu.Item>
 
             <Menu.Item 
               color="red" 
               leftSection={<IconTrash size={14} />}
               onClick={() => {
-                if (window.confirm(`Are you sure you want to delete ${sub.name}?`)) {
+                if (window.confirm(`${t('subscriptions.actions.confirmDelete')} ${sub.name}?`)) {
                   onDelete(sub.id);
                 }
               }}
             >
-              Delete
+              {t('subscriptions.actions.delete')}
             </Menu.Item>
           </Menu.Dropdown>
         </Menu>
@@ -64,26 +67,28 @@ export function SubscriptionTable({ subscriptions, onDelete, onTogglePause }: Pr
   ));
 
   return (
-    <Table striped highlightOnHover withTableBorder>
-      <Table.Thead>
-        <Table.Tr>
-          <Table.Th>Name</Table.Th>
-          <Table.Th>Cost</Table.Th>
-          <Table.Th>Period</Table.Th>
-          <Table.Th>Next Charge</Table.Th>
-          <Table.Th>Status</Table.Th>
-          <Table.Th>Actions</Table.Th>
-        </Table.Tr>
-      </Table.Thead>
-      <Table.Tbody>
-        {rows.length > 0 ? rows : (
+    <Table.ScrollContainer minWidth={800}>
+      <Table striped highlightOnHover withTableBorder>
+        <Table.Thead>
           <Table.Tr>
-            <Table.Td colSpan={6}>
-              <Text ta="center" c="dimmed" py="md">No subscriptions found.</Text>
-            </Table.Td>
+            <Table.Th>{t('subscriptions.table.name')}</Table.Th>
+            <Table.Th>{t('subscriptions.table.cost')}</Table.Th>
+            <Table.Th>{t('subscriptions.table.period')}</Table.Th>
+            <Table.Th>{t('subscriptions.table.nextCharge')}</Table.Th>
+            <Table.Th>{t('subscriptions.table.status')}</Table.Th>
+            <Table.Th>{t('subscriptions.table.actions')}</Table.Th>
           </Table.Tr>
-        )}
-      </Table.Tbody>
-    </Table>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.length > 0 ? rows : (
+            <Table.Tr>
+              <Table.Td colSpan={6}>
+                <Text ta="center" c="dimmed" py="md">{t('subscriptions.table.noData')}</Text>
+              </Table.Td>
+            </Table.Tr>
+          )}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
   );
 }

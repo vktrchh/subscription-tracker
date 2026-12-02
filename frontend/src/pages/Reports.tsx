@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { Container, Title, Paper, Group, Button, Grid, Text, Box } from '@mantine/core';
+import { Container, Title, Paper, Group, Button, Grid, Text } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { IconDownload, IconFileSpreadsheet, IconCalendar } from '@tabler/icons-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import Papa from 'papaparse';
+import { useTranslation } from 'react-i18next';
 import { mockCategoryData, mockMonthlyData } from '../mocks/reports';
-import '@mantine/dates/styles.css'; // Required for the date picker to look right
+import '@mantine/dates/styles.css';
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042'];
 
 export default function Reports() {
-  // State for the date range
+  const { t } = useTranslation();
   const [dateRange, setDateRange] = useState<[Date | null, Date | null]>([null, null]);
 
   const [tableData] = useState([
@@ -39,38 +40,37 @@ export default function Reports() {
   return (
     <Container size="lg" py="xl">
       <Group justify="space-between" mb="lg">
-        <Title order={2}>Reports & Export</Title>
+        <Title order={2}>{t('reports.title')}</Title>
         <Group>
           <Button leftSection={<IconDownload size={16} />} variant="outline" onClick={exportToCSV}>
-            Export CSV
+            {t('reports.exportCsv')}
           </Button>
           <Button leftSection={<IconFileSpreadsheet size={16} />} variant="outline" color="green" onClick={exportToXLSX}>
-            Export XLSX
+            {t('reports.exportXlsx')}
           </Button>
         </Group>
       </Group>
 
-      {/* Period Form */}
       <Paper shadow="sm" p="md" radius="md" withBorder mb="lg">
         <Group align="flex-end">
           <DatePickerInput
             type="range"
-            label="Report Period"
-            placeholder="Pick dates range"
+            label={t('reports.periodLabel')}
+            placeholder={t('reports.periodPlaceholder')}
             value={dateRange}
             onChange={setDateRange}
             leftSection={<IconCalendar size={16} />}
             clearable
             style={{ flex: 1, maxWidth: 400 }}
           />
-          <Button variant="filled" color="blue">Apply Filter</Button>
+          <Button variant="filled" color="blue">{t('reports.applyFilter')}</Button>
         </Group>
       </Paper>
 
       <Grid>
         <Grid.Col span={{ base: 12, md: 6 }}>
           <Paper shadow="sm" p="md" radius="md" withBorder h="400px">
-            <Text fw={500} mb="md">Expenses by Category</Text>
+            <Text fw={500} mb="md">{t('reports.expensesByCategory')}</Text>
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -96,7 +96,7 @@ export default function Reports() {
 
         <Grid.Col span={{ base: 12, md: 6 }}>
           <Paper shadow="sm" p="md" radius="md" withBorder h="400px">
-            <Text fw={500} mb="md">Monthly Expense Dynamics</Text>
+            <Text fw={500} mb="md">{t('reports.monthlyDynamics')}</Text>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={mockMonthlyData} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
                 <XAxis dataKey="month" />
