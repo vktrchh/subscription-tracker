@@ -1,16 +1,18 @@
 import { useState, useMemo } from 'react';
 import { Container, Title, Button, Group, Paper, Select, TextInput } from '@mantine/core';
 import { IconPlus, IconSearch } from '@tabler/icons-react';
+import { useTranslation } from 'react-i18next';
 import { SubscriptionTable } from '../components/SubscriptionTable';
 import { SubscriptionForm } from '../components/SubscriptionForm';
 import { mockSubscriptions } from '../mocks/subscriptions';
 import { Subscription } from '../api/types';
 
 export default function Subscriptions() {
+  const { t } = useTranslation();
+  
   const [subs, setSubs] = useState<Subscription[]>(mockSubscriptions);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Filter states
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [currencyFilter, setCurrencyFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,7 +44,6 @@ export default function Subscriptions() {
     }));
   };
 
-  // Filter logic
   const filteredSubs = useMemo(() => {
     return subs.filter((sub) => {
       const matchesStatus = statusFilter ? sub.status === statusFilter : true;
@@ -56,26 +57,26 @@ export default function Subscriptions() {
   return (
     <Container size="lg" py="xl">
       <Group justify="space-between" mb="lg">
-        <Title order={2}>Subscriptions</Title>
+        <Title order={2}>{t('subscriptions.title')}</Title>
         <Button 
           leftSection={<IconPlus size={16} />} 
           color="blue"
           onClick={() => setIsModalOpen(true)}
         >
-          Add Subscription
+          {t('subscriptions.addButton')}
         </Button>
       </Group>
 
       <Group mb="md">
         <TextInput
-          placeholder="Search by name..."
+          placeholder={t('subscriptions.searchPlaceholder')}
           leftSection={<IconSearch size={16} />}
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.currentTarget.value)}
           style={{ flex: 1 }}
         />
         <Select
-          placeholder="Filter by Status"
+          placeholder={t('subscriptions.filterStatus')}
           clearable
           data={['ACTIVE', 'PAUSED', 'CANCELLED']}
           value={statusFilter}
@@ -83,7 +84,7 @@ export default function Subscriptions() {
           style={{ width: 180 }}
         />
         <Select
-          placeholder="Filter by Currency"
+          placeholder={t('subscriptions.filterCurrency')}
           clearable
           data={['USD', 'EUR', 'RUB']}
           value={currencyFilter}

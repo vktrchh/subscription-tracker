@@ -11,19 +11,36 @@ import '@fontsource-variable/manrope';
 import '@mantine/core/styles.css';
 import '@mantine/dates/styles.css';
 import '@mantine/notifications/styles.css';
+
+// --- ADDED I18N IMPORTS ---
+import i18n from 'i18next';
+import { initReactI18next } from 'react-i18next';
+import { ru } from './i18n/ru';
+// --------------------------
+
 import { App } from './App';
 import { queryClient } from './queryClient';
 import { theme } from './theme';
 
-// Тут всё собрано в кучу: кэш запросов, тема Mantine, русские даты (неделя с понедельника),
-// уведомления и роутер. Порядок обёрток не случайный: роутеру нужен доступ ко всему остальному.
-// Без этой строки даты остаются на английском: импорта локали мало, её надо ещё и включить.
+// Initialize i18next BEFORE the app renders
+i18n
+  .use(initReactI18next)
+  .init({
+    resources: {
+      ru: { translation: ru },
+    },
+    lng: 'ru',
+    fallbackLng: 'ru',
+    interpolation: {
+      escapeValue: false,
+    },
+  });
+
 dayjs.locale('ru');
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      {/* Тема только тёмная (так решили по референсам), поэтому переключателя нет и цветовая схема зафиксирована. */}
       <MantineProvider theme={theme} forceColorScheme="dark">
         <DatesProvider settings={{ locale: 'ru', firstDayOfWeek: 1 }}>
           <Notifications position="top-right" />
