@@ -1,48 +1,60 @@
-import { AppShell, Box, Group, NavLink, Title } from '@mantine/core';
-import { IconChartPie, IconHome, IconListDetails, IconSettings, IconUsers } from '@tabler/icons-react';
+import { AppShell, Box, Group, NavLink, Title, Button } from '@mantine/core';
+import { IconChartPie, IconHome, IconListDetails, IconSettings, IconUsers, IconLogout } from '@tabler/icons-react';
 import { NavLink as RouterLink, Outlet } from 'react-router-dom';
-import { ru } from '../i18n/ru';
+import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
 import { palette } from '../theme';
 
-// Пункты меню придумала сама по модулям из хлд (Calc, Sub, Share, Rep, Acc),
-// потому что готовой структуры навигации в документе нет.
-// моментик: надо сверить с ФС и с тем, что делает Шеллер в #18/#19, чтобы не получилось
-// два разных меню.
-const links = [
-  { to: '/', label: ru.nav.dashboard, icon: IconHome },
-  { to: '/subscriptions', label: ru.nav.subscriptions, icon: IconListDetails },
-  { to: '/shared', label: ru.nav.shared, icon: IconUsers },
-  { to: '/reports', label: ru.nav.reports, icon: IconChartPie },
-  { to: '/settings', label: ru.nav.settings, icon: IconSettings },
-];
-
-// Меню в двух видах, как на референсе: на телефоне — плавающая «таблетка» снизу,
-// на широком экране — обычная колонка слева.
 export function AppLayout() {
+  const { t } = useTranslation();
+  const { logout } = useAuth();
+
+  const links = [
+    { to: '/', label: t('nav.dashboard'), icon: IconHome },
+    { to: '/subscriptions', label: t('nav.subscriptions'), icon: IconListDetails },
+    { to: '/shared', label: t('nav.shared'), icon: IconUsers },
+    { to: '/reports', label: t('nav.reports'), icon: IconChartPie },
+    { to: '/settings', label: t('nav.settings'), icon: IconSettings },
+  ];
+
   return (
     <AppShell
       header={{ height: 56 }}
-      // Боковая колонка нужна только от 768 px, на узких экранах её нет (иначе горизонтальная прокрутка, NF_Usab_2).
       navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: true } }}
       padding="md"
     >
       <AppShell.Header>
         <Group h="100%" px="md">
-          <Title order={4}>{ru.app.title}</Title>
+          <Title order={4}>{t('app.title')}</Title>
         </Group>
       </AppShell.Header>
 
-      <AppShell.Navbar p="xs" visibleFrom="sm">
-        {links.map((l) => (
-          <NavLink key={l.to} component={RouterLink} to={l.to} label={l.label} leftSection={<l.icon size={18} />} end={l.to === '/'} />
-        ))}
+      <AppShell.Navbar p="xs" visibleFrom="sm" style={{ display: 'flex', flexDirection: 'column' }}>
+        <Box style={{ flex: 1 }}>
+          {links.map((l) => (
+            <NavLink key={l.to} component={RouterLink} to={l.to} label={l.label} leftSection={<l.icon size={18} />} end={l.to === '/'} />
+          ))}
+        </Box>
+        
+        {/* Logout Button */}
+        <Button 
+          variant="subtle" 
+          color="red" 
+          leftSection={<IconLogout size={18} />} 
+          onClick={logout}
+          fullWidth
+          justify="flex-start"
+          mb="sm"
+        >
+          {t('auth.logout')}
+        </Button>
       </AppShell.Navbar>
 
-      {/* Внизу запас, чтобы плавающее меню не закрывало последние карточки. */}
       <AppShell.Main pb={{ base: 100, sm: 'md' }}>
         <Outlet />
       </AppShell.Main>
 
+      {/* Mobile Nav (Floating Pill) */}
       <Box
         hiddenFrom="sm"
         component="nav"

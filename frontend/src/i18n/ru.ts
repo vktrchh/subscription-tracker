@@ -12,6 +12,35 @@ export const ru = {
   errors: {
     notFound: 'Страница не найдена',
   },
+  auth: {
+    login: {
+      title: 'Вход в систему',
+      emailLabel: 'Email',
+      passwordLabel: 'Пароль',
+      loginButton: 'Войти',
+      noAccount: 'Нет аккаунта?',
+      registerLink: 'Зарегистрироваться',
+      invalidCredentials: 'Неверный email или пароль',
+    },
+    register: {
+      title: 'Регистрация',
+      emailLabel: 'Email',
+      passwordLabel: 'Пароль',
+      confirmPasswordLabel: 'Подтвердите пароль',
+      registerButton: 'Зарегистрироваться',
+      hasAccount: 'Уже есть аккаунт?',
+      loginLink: 'Войти',
+      emailTaken: 'Этот email уже занят',
+      passwordMismatch: 'Пароли не совпадают',
+      passwordRules: 'Пароль должен содержать от 8 до 30 латинских букв или цифр',
+    },
+    logout: 'Выйти',
+    settings: {
+      baseCurrency: 'Базовая валюта',
+      deleteAccount: 'Удалить аккаунт',
+      deleteConfirm: 'Вы уверены, что хотите удалить аккаунт? Это действие необратимо.',
+    }
+  },
   settings: {
     title: 'Настройки',
     notifications: {
