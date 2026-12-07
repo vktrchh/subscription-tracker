@@ -180,9 +180,9 @@ REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'EXCEPTION_HANDLER': 'core.presentation.errors.exception_handler',
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.SessionAuthentication',
-        'rest_framework.authentication.BasicAuthentication',
+        'core.presentation.authentication.SessionAuthenticationWith401',
     ],
+    'COERCE_DECIMAL_TO_STRING': True,
 }
 
 # OpenAPI

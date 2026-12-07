@@ -5,8 +5,14 @@ from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularSwaggerView,
 )
+from core.presentation.health import HealthCheckView
 
 urlpatterns = [
+    path(
+        "api/v1/health/",
+        HealthCheckView.as_view(),
+        name="health",
+    ),
     path("admin/", admin.site.urls),
 
     # API v1
