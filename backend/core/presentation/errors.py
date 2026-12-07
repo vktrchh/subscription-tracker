@@ -66,33 +66,33 @@ def exception_handler(exc: Exception, context: dict) -> Response:
         data = {
             "code": exc.code,
             "detail": exc.detail,
+            "fields": exc.fields or {},
         }
-
-        if exc.fields:
-            data["fields"] = exc.fields
 
         return Response(data, status=exc.status_code)
 
     response = drf_exception_handler(exc, context)
 
     if response is None:
+
         return Response(
             {
                 "code": "internal_error",
                 "detail": "Внутренняя ошибка сервера.",
+                "fields": {},
             },
             status=500,
         )
 
     if isinstance(exc, DRFValidationError):
-        return Response(
-            {
-                "code": "validation_error",
-                "detail": "Переданные данные некорректны.",
-                "fields": _get_validation_fields(response.data),
-            },
-            status=400,
-        )
+        response.data = {
+            "code": "validation_error",
+            "detail": "Переданные данные некорректны.",
+            "fields": _get_validation_fields(response.data),
+        }
+
+        return response
+
 
     status_codes = {
         401: "authentication_required",
@@ -114,10 +114,10 @@ def exception_handler(exc: Exception, context: dict) -> Response:
     else:
         detail = response_data
 
-    return Response(
-        {
-            "code": error_code,
-            "detail": str(detail),
-        },
-        status=response.status_code,
-    )
+    response.data = {
+        "code": error_code,
+        "detail": str(detail),
+        "fields": {},
+    }
+
+    return response
