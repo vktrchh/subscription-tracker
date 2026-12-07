@@ -56,7 +56,7 @@ class Subscription(models.Model):
     currency = models.CharField("Валюта", max_length=3)
 
     periodicity = models.CharField(
-        "Периодичность", max_length=10, choices=Periodicity.choices
+        "Периодичность", max_length=21, choices=Periodicity.choices
     )
 
     custom_interval_days = models.PositiveSmallIntegerField(
@@ -76,7 +76,7 @@ class Subscription(models.Model):
         verbose_name="Категория",
     )
     status = models.CharField(
-        "Статус", max_length=10, choices=Status.choices, default=Status.ACTIVE
+        "Статус", max_length=14, choices=Status.choices, default=Status.ACTIVE
     )
 
     # F_Sub_8: Пробный период
@@ -114,7 +114,7 @@ class Subscription(models.Model):
 
     is_shared = models.BooleanField("Общая", default=False)
     split_type = models.CharField(
-        "Способ деления", max_length=10,
+        "Способ деления", max_length=15,
         choices=SplitType.choices, default=SplitType.NONE,
     )
 
@@ -131,7 +131,7 @@ class AuditLog(models.Model):
     operation = models.CharField(max_length=50, db_index=True)
     entity_id = models.IntegerField(db_index=True)
     entity_type = models.CharField(max_length=50, db_index=True)
-    timestamp = models.DateTimeField(auto_now_add=True)
+    timestamp = models.DateTimeField()
     details = models.JSONField(default=dict, blank=True)
 
     class Meta:
