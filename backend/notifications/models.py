@@ -38,7 +38,7 @@ class Notification(models.Model):
         verbose_name="Подписка",
     )
 
-    type = models.CharField(max_length=20, choices=Type.choices, verbose_name='Тип')
+    type = models.CharField(max_length=30, choices=Type.choices, verbose_name='Тип')
 
     period_key = models.CharField(
         max_length=50,
