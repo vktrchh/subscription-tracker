@@ -60,6 +60,9 @@ class IdGenerator(Protocol):
     def generate(self) -> UUID:
         ...
 
+class ExchangeRateGatewayError(Exception):
+    """Базовая ошибка шлюза получения валютных курсов."""
+
 class ExchangeRateGateway(Protocol):
     """
     Интерфейс получения валютных курсов

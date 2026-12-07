@@ -6,11 +6,14 @@ from decimal import Decimal, InvalidOperation
 
 import requests
 
-from core.application.ports import ExchangeRateGateway
+from core.application.ports import (
+    ExchangeRateGateway,
+    ExchangeRateGatewayError,
+)
 
 from core.domain.currencies import SUPPORTED_CURRENCIES
 
-class ExchangeRateAPIError(Exception):
+class ExchangeRateAPIError(ExchangeRateGatewayError):
     """Ошибка получения валютных курсов."""
 
 

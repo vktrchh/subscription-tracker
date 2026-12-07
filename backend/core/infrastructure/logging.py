@@ -37,7 +37,14 @@ class JsonFormatter(logging.Formatter):
             "request_id": _request_id.get(),
         }
 
-        for field in ("http_method", "http_path", "status_code"):
+        for field in (
+                "http_method",
+                "http_path",
+                "status_code",
+                "currency_pair",
+                "result",
+                "error",
+        ):
             value = getattr(record, field, None)
             if value is not None:
                 data[field] = value
