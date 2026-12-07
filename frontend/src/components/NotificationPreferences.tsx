@@ -67,7 +67,7 @@ export function NotificationPreferences() {
   if (isLoading) return <Loader />;
 
   return (
-    <Stack spacing="md">
+    <Stack gap="md">
       <Title order={4}>Notification Preferences</Title>
       
       <Switch

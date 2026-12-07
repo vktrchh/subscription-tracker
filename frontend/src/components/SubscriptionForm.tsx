@@ -1,7 +1,7 @@
 import { Modal, TextInput, NumberInput, Select, Button, Group } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useTranslation } from 'react-i18next';
-import { Subscription, Periodicity } from '../api/types';
+import { Subscription, Periodicity, SubscriptionStatus } from '../api/types';
 
 interface Props {
   opened: boolean;
@@ -19,7 +19,7 @@ export function SubscriptionForm({ opened, onClose, onSubmit, initialValues }: P
       cost: '',
       currency: 'USD',
       periodicity: 'MONTH' as Periodicity,
-      status: 'ACTIVE',
+      status: 'ACTIVE' as SubscriptionStatus,
     },
     validate: {
       name: (value) => (value.length < 2 ? t('subscriptions.form.validation.nameMin') : null),
