@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 
 
 class Notification(models.Model):
@@ -7,6 +8,7 @@ class Notification(models.Model):
         PENDING = 'Ожидает'
         SENT = 'Отправлено'
         FAILED = 'Ошибка'
+        SKIPPED = "Пропущено"
 
     class Type(models.TextChoices):
         CHARGE_REMINDER = "Напоминание о списании"
@@ -17,6 +19,9 @@ class Notification(models.Model):
         MEMBER_LEFT = "Участник вышел"
         MEMBER_REMOVED = "Участник удалён"
         COST_CHANGED = "Изменение стоимости"
+
+    MAX_ATTEMPTS = 3
+    RETRY_INTERVAL = timezone.timedelta(minutes=15)
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -44,13 +49,16 @@ class Notification(models.Model):
     )
 
     due_at = models.DateTimeField(verbose_name='Время отправки')
+
     status = models.CharField(
         max_length=10,
         choices=Status.choices,
         default=Status.PENDING
     )
-    attempts = models.PositiveIntegerField(default=0, verbose_name='Попытки')
-    last_error = models.TextField(blank=True, null=True, verbose_name='Последняя ошибка')
+    attempts = models.PositiveIntegerField(default=0)
+    max_attempts = models.PositiveIntegerField(default=3)
+    next_attempt_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    last_error = models.TextField(blank=True, null=True)
     message = models.TextField(blank=True)
 
     sent_at = models.DateTimeField(null=True, blank=True)
@@ -70,6 +78,20 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"{self.get_type_display()} для {self.user} ({self.status})"
+
+    @property
+    def can_retry(self) -> bool:
+        return (
+            self.status == self.Status.FAILED
+            and self.attempts < self.max_attempts
+        )
+
+    @property
+    def is_exhausted(self) -> bool:
+        return (
+            self.status == self.Status.FAILED
+            and self.attempts >= self.max_attempts
+        )
 
 
 class NotificationPreference(models.Model):
