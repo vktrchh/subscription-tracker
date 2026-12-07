@@ -5,6 +5,7 @@ from .serializers import SubscriptionSerializer, CategorySerializer
 from .permissions import IsOwner
 
 
+
 class SubscriptionViewSet(viewsets.ModelViewSet):
     serializer_class = SubscriptionSerializer
     permission_classes = [IsAuthenticated, IsOwner]
