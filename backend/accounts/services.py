@@ -2,11 +2,15 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
+
+from core.domain.currencies import (
+    DEFAULT_CURRENCY,
+    SUPPORTED_CURRENCIES,
+)
+
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PASSWORD_RE = re.compile(r"^[A-Za-z0-9]{8,30}$")
 
-SUPPORTED_CURRENCIES = {"RUB", "USD", "EUR", "GBP", "CNY", "KZT", "BYN"}
-DEFAULT_CURRENCY = "RUB"
 
 class AccountError(Exception):
     pass

@@ -25,7 +25,7 @@ class ExpenseReportService:
         return [
             {
                 "month": r["month"].strftime("%Y-%m"),
-                "total": str(r["total"]),
+                "total": format(r["total"], ".2f"),
                 "currency": r["currency"],
             }
             for r in rows

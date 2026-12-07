@@ -1,5 +1,5 @@
-
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
@@ -58,4 +58,16 @@ class IdGenerator(Protocol):
     """
 
     def generate(self) -> UUID:
+        ...
+
+class ExchangeRateGateway(Protocol):
+    """
+    Интерфейс получения валютных курсов
+    от внешнего поставщика.
+    """
+
+    def fetch_latest(
+            self,
+            base_currency: str,
+    ) -> dict[str, tuple[date, Decimal]]:
         ...
