@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
 from typing import Optional
 
 from .money import Money
@@ -10,6 +9,7 @@ from .periodicity import Periodicity
 @dataclass(frozen=True)
 class SubscriptionSnapshot:
     id: int
+    name: str
     cost: Money
     periodicity: Periodicity
     interval_days: Optional[int] = None

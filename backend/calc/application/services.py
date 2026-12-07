@@ -1,74 +1,81 @@
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
-from typing import Callable
 
+from calc.domain.charge_schedule import ChargeSchedule
 from calc.domain.cost_calculator import CostCalculator
-from calc.domain.forecast import ForecastBuilder
+from calc.domain.forecast import CalendarEvent, ForecastBuilder, MonthForecast
+from calc.domain.money import Money
 from calc.domain.periodicity import Periodicity
 from calc.domain.snapshot import SubscriptionSnapshot
-from calc.domain.money import Money
 
 
 @dataclass
 class CalculationService:
     subscriptions: "SubscriptionReader"
     rates: "RateProvider"
-    clock: Callable[[], date]
+    clock: "Clock"                       # объект с методом now() -> date
 
-    # --- F_Calc_3, F_Calc_7, F_Calc_13 ---
-    def monthly_summary(self, owner_id: int, base_currency: str, limit: Decimal | None):
-        today = self.clock()
+    # ---------- F_Calc_3, F_Calc_7, F_Calc_13 ----------
+    def monthly_summary(self, owner_id: int, base_currency: str,
+                        limit: Decimal | None) -> dict:
+        today = self.clock.now().date()
         subs = self._snapshots(owner_id)
         total = Decimal("0")
-        stale_rate = False
+        stale = False
         for s in subs:
-            rate = Decimal("1")
-            if s.cost.currency != base_currency:
+            if s.cost.currency == base_currency:
+                rate = Decimal("1")
+            else:
                 rate, fresh = self.rates.get(s.cost.currency, base_currency, today)
-                stale_rate = stale_rate or not fresh
-            monthly = CostCalculator.to_base_monthly(s, today, rate, base_currency)
-            total += monthly.amount
+                stale = stale or not fresh
+            total += CostCalculator.to_base_monthly(
+                s, today, rate, base_currency,
+            ).amount
         total = total.quantize(Decimal("0.01"))
-        over = max(total - limit, Decimal("0")) if limit is not None else Decimal("0")
+        over = (total - limit) if limit is not None else Decimal("0")
+        over = max(over, Decimal("0")).quantize(Decimal("0.01"))
         return {
             "total": str(total),
             "currency": base_currency,
             "limit": str(limit) if limit is not None else None,
-            "over_limit": str(over.quantize(Decimal("0.01"))),
-            "stale_rate": stale_rate,
+            "over_limit": str(over),
+            "stale_rate": stale,
         }
 
-    # --- F_Calc_8..10 ---
-    def forecast(self, owner_id: int, base_currency: str, months: int):
-        today = self.clock()
+    # ---------- F_Calc_8..10 ----------
+    def forecast(self, owner_id: int, base_currency: str,
+                 months: int) -> list[MonthForecast]:
+        today = self.clock.now().date()
         subs = self._snapshots(owner_id)
         rates = self._rates_map(subs, base_currency, today)
         return ForecastBuilder.build(subs, months, rates, base_currency, today)
 
-    # --- F_Calc_11 ---
-    def calendar(self, owner_id: int, base_currency: str, days: int = 30):
-        today = self.clock()
+    # ---------- F_Calc_11 ----------
+    def calendar(self, owner_id: int, days: int = 30) -> list[CalendarEvent]:
+        today = self.clock.now().date()
         subs = self._snapshots(owner_id)
-        rates = self._rates_map(subs, base_currency, today)
-        return ForecastBuilder.calendar(subs, days, base_currency, rates, today)
+        return ForecastBuilder.calendar(subs, days, today)
 
-    # --- F_Calc_12 ---
-    def check_limit(self, owner_id: int, base_currency: str, limit: Decimal | None):
-        s = self.monthly_summary(owner_id, base_currency, limit)
-        return Decimal(s["over_limit"]) > 0
+    # ---------- F_Calc_12 ----------
+    def check_limit(self, owner_id: int, base_currency: str,
+                    limit: Decimal | None) -> bool:
+        return Decimal(
+            self.monthly_summary(owner_id, base_currency, limit)["over_limit"]
+        ) > 0
 
-    # --- внутренние ---
+    # ---------- internal ----------
     def _snapshots(self, owner_id: int) -> list[SubscriptionSnapshot]:
         rows = self.subscriptions.list_for_calc(owner_id)
-        return [self._to_snapshot(r) for r in rows if r.status == "активна"]
+        return [self._to_snapshot(r) for r in rows]
 
     @staticmethod
     def _to_snapshot(r) -> SubscriptionSnapshot:
         return SubscriptionSnapshot(
             id=r.pk,
+            name=r.name,
             cost=Money(r.cost, r.currency),
-            periodicity=Periodicity(r.periodicity),
+            periodicity=_PERIODICITY_MAP[r.periodicity],
             interval_days=r.custom_interval_days,
             trial_end=r.trial_ends_on,
             cost_after_trial=(
@@ -84,6 +91,15 @@ class CalculationService:
         for s in subs:
             if s.cost.currency not in result:
                 result[s.cost.currency], _ = self.rates.get(
-                    s.cost.currency, base_currency, today
+                    s.cost.currency, base_currency, today,
                 )
         return result
+
+
+_PERIODICITY_MAP = {
+    "неделя": Periodicity.WEEK,
+    "месяц": Periodicity.MONTH,
+    "квартал": Periodicity.QUARTER,
+    "год": Periodicity.YEAR,
+    "произвольный интервал": Periodicity.CUSTOM,
+}
