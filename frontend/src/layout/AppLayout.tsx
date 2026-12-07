@@ -1,4 +1,4 @@
-import { AppShell, Box, Group, NavLink, Title, Button } from '@mantine/core';
+import { ActionIcon, AppShell, Box, Group, NavLink, Title, Button } from '@mantine/core';
 import { IconChartPie, IconHome, IconListDetails, IconSettings, IconUsers, IconLogout } from '@tabler/icons-react';
 import { NavLink as RouterLink, Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -24,8 +24,21 @@ export function AppLayout() {
       padding="md"
     >
       <AppShell.Header>
-        <Group h="100%" px="md">
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Title order={4}>{t('app.title')}</Title>
+          {/* На телефоне боковая колонка скрыта, а кнопка «Выйти» жила только в ней, поэтому выйти с телефона было нельзя.
+              Сделала такую же кнопку-иконку в шапке, она видна только на узких экранах (от 768 px есть колонка). */}
+          <ActionIcon
+            hiddenFrom="sm"
+            variant="subtle"
+            color="red"
+            size="lg"
+            onClick={logout}
+            aria-label={t('auth.logout')}
+            title={t('auth.logout')}
+          >
+            <IconLogout size={20} />
+          </ActionIcon>
         </Group>
       </AppShell.Header>
 
