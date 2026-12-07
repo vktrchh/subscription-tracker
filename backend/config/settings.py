@@ -185,6 +185,11 @@ REST_FRAMEWORK = {
     'COERCE_DECIMAL_TO_STRING': True,
 }
 
+EXCHANGE_RATE_GATEWAY = os.getenv(
+    "EXCHANGE_RATE_GATEWAY",
+    "integrations.exchange_rate_api.ExchangeRateAPIClient",
+)
+
 # OpenAPI
 SPECTACULAR_SETTINGS = {
     'TITLE': 'Subscription Tracker API',

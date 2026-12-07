@@ -23,8 +23,8 @@ class HealthCheckView(APIView):
 
             last_success_at = (
                 ExchangeRate.objects
-                .order_by("-retrieved_at")
-                .values_list("retrieved_at", flat=True)
+                .order_by("-fetched_at")
+                .values_list("fetched_at", flat=True)
                 .first()
             )
 

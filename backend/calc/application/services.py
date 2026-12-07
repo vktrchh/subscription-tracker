@@ -17,30 +17,64 @@ class CalculationService:
     clock: "Clock"                       # объект с методом now() -> date
 
     # ---------- F_Calc_3, F_Calc_7, F_Calc_13 ----------
-    def monthly_summary(self, owner_id: int, base_currency: str,
-                        limit: Decimal | None) -> dict:
+    def monthly_summary(
+            self,
+            owner_id: int,
+            base_currency: str,
+            limit: Decimal | None,
+    ) -> dict:
         today = self.clock.now().date()
         subs = self._snapshots(owner_id)
+
         total = Decimal("0")
         stale = False
-        for s in subs:
-            if s.cost.currency == base_currency:
+        exchange_rates = {}
+
+        for subscription in subs:
+            if subscription.cost.currency == base_currency:
                 rate = Decimal("1")
             else:
-                rate, fresh = self.rates.get(s.cost.currency, base_currency, today)
-                stale = stale or not fresh
+                quote = self.rates.get(
+                    subscription.cost.currency,
+                    base_currency,
+                    today,
+                )
+
+                rate = quote.rate
+                stale = stale or quote.stale
+
+                pair = (
+                    subscription.cost.currency,
+                    base_currency,
+                )
+
+                exchange_rates[pair] = {
+                    "base_currency": subscription.cost.currency,
+                    "quote_currency": base_currency,
+                    "rate": str(quote.rate),
+                    "date": quote.date.isoformat(),
+                    "stale": quote.stale,
+                }
+
             total += CostCalculator.to_base_monthly(
-                s, today, rate, base_currency,
+                subscription,
+                today,
+                rate,
+                base_currency,
             ).amount
+
         total = total.quantize(Decimal("0.01"))
+
         over = (total - limit) if limit is not None else Decimal("0")
         over = max(over, Decimal("0")).quantize(Decimal("0.01"))
+
         return {
             "total": str(total),
             "currency": base_currency,
             "limit": str(limit) if limit is not None else None,
             "over_limit": str(over),
             "stale_rate": stale,
+            "exchange_rates": list(exchange_rates.values()),
         }
 
     # ---------- F_Calc_8..10 ----------
@@ -72,7 +106,7 @@ class CalculationService:
     @staticmethod
     def _to_snapshot(r) -> SubscriptionSnapshot:
         return SubscriptionSnapshot(
-            id=r.pk,
+            id=r.id,
             name=r.name,
             cost=Money(r.cost, r.currency),
             periodicity=_PERIODICITY_MAP[r.periodicity],
@@ -86,13 +120,27 @@ class CalculationService:
             next_charge_date=r.next_charge_date,
         )
 
-    def _rates_map(self, subs, base_currency, today) -> dict[str, Decimal]:
-        result: dict[str, Decimal] = {base_currency: Decimal("1")}
-        for s in subs:
-            if s.cost.currency not in result:
-                result[s.cost.currency], _ = self.rates.get(
-                    s.cost.currency, base_currency, today,
+    def _rates_map(
+            self,
+            subs,
+            base_currency,
+            today,
+    ) -> dict[str, Decimal]:
+
+        result = {
+            base_currency: Decimal("1"),
+        }
+
+        for subscription in subs:
+            if subscription.cost.currency not in result:
+                quote = self.rates.get(
+                    subscription.cost.currency,
+                    base_currency,
+                    today,
                 )
+
+                result[subscription.cost.currency] = quote.rate
+
         return result
 
 
