@@ -1,6 +1,6 @@
 from django.urls import path
-from reports.views import ExpenseReportView
+from reports.views import MonthlyDynamicsView
 
 urlpatterns = [
-    path("expenses/", ExpenseReportView.as_view(), name="expense-report"),
+    path("dynamics/", MonthlyDynamicsView.as_view(), name="monthly-dynamics"),
 ]
