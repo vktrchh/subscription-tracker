@@ -9,12 +9,14 @@ class Notification(models.Model):
         FAILED = 'Ошибка'
 
     class Type(models.TextChoices):
-        INVITE = 'Приглашение'
-        ACCEPTED = 'Принято'
-        DECLINED = 'Отклонено'
-        REMOVED = 'Удален'
-        LEFT = 'Вышел'
-        REMINDER = 'Напоминание'
+        CHARGE_REMINDER = "Напоминание о списании"
+        TRIAL_END_REMINDER = "Напоминание об окончании trial"
+        INVITE = "Приглашение"
+        ACCEPTED = "Принято"
+        DECLINED = "Отклонено"
+        MEMBER_LEFT = "Участник вышел"
+        MEMBER_REMOVED = "Участник удалён"
+        COST_CHANGED = "Изменение стоимости"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -22,27 +24,36 @@ class Notification(models.Model):
         related_name='notifications',
         verbose_name='Получатель'
     )
+    subscription = models.ForeignKey(
+        "subscriptions.Subscription",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="notifications",
+        verbose_name="Подписка",
+    )
 
     type = models.CharField(max_length=20, choices=Type.choices, verbose_name='Тип')
+
     period_key = models.CharField(
         max_length=50,
         blank=True,
         null=True,
         db_index=True,
-        verbose_name='Ключ периода',
-        help_text='Например: 2025-01-01 для ежедневных напоминаний'
+        verbose_name='Ключ строка'
     )
+
     due_at = models.DateTimeField(verbose_name='Время отправки')
     status = models.CharField(
         max_length=10,
         choices=Status.choices,
-        default=Status.PENDING,
-        verbose_name='Статус'
+        default=Status.PENDING
     )
     attempts = models.PositiveIntegerField(default=0, verbose_name='Попытки')
     last_error = models.TextField(blank=True, null=True, verbose_name='Последняя ошибка')
+    message = models.TextField(blank=True)
 
-    message = models.TextField(blank=True, verbose_name='Сообщение')
+    sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -65,12 +76,9 @@ class NotificationPreference(models.Model):
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name='notification_preference'
+        related_name="notification_preference",
     )
-    reminders_enabled = models.BooleanField(
-        default=True,
-        verbose_name='Напоминания включены'
-    )
+    reminders_enabled = models.BooleanField("Напоминания включены", default=True)
 
-    def __str__(self):
-        return f"Настройки {self.user}: {'вкл' if self.reminders_enabled else 'выкл'}"
+    def __str__(self) -> str:
+        return f"{self.user}: {'on' if self.reminders_enabled else 'off'}"

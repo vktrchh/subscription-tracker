@@ -1,0 +1,97 @@
+from django.conf import settings
+from django.core.mail import send_mail
+from django.utils import timezone
+
+from .models import Notification, NotificationPreference
+
+
+class NotificationGateway:
+    @classmethod
+    def create_reminder(
+        cls,
+        *,
+        user,
+        notif_type: str,
+        subscription,
+        period_key: str,
+        due_at,
+        message: str,
+    ) -> Notification:
+        obj, _ = Notification.objects.get_or_create(
+            subscription=subscription,
+            type=notif_type,
+            period_key=period_key,
+            defaults={
+                "user": user,
+                "due_at": due_at,
+                "message": message,
+                "status": Notification.Status.PENDING,
+            },
+        )
+        return obj
+
+    @classmethod
+    def create_event(
+        cls,
+        *,
+        user,
+        notif_type: str,
+        subscription=None,
+        message: str = "",
+    ) -> Notification:
+        return Notification.objects.create(
+            user=user,
+            type=notif_type,
+            subscription=subscription,
+            period_key=None,
+            due_at=timezone.now(),
+            message=message,
+            status=Notification.Status.PENDING,
+        )
+
+    @classmethod
+    def deliver(cls, notification: Notification) -> bool:
+        user = notification.user
+
+        pref, _ = NotificationPreference.objects.get_or_create(user=user)
+        if not pref.reminders_enabled:
+            notification.status = Notification.Status.SKIPPED
+            notification.save(update_fields=["status"])
+            return False
+
+        if not user.email:
+            notification.status = Notification.Status.FAILED
+            notification.attempts += 1
+            notification.last_error = "Email не задан"
+            notification.save(update_fields=["status", "attempts", "last_error"])
+            return False
+
+        try:
+            send_mail(
+                subject=cls._subject(notification),
+                message=notification.message,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email],
+                fail_silently=False,
+            )
+        except Exception as exc:
+            notification.status = Notification.Status.FAILED
+            notification.attempts += 1
+            notification.last_error = str(exc)
+            notification.save(update_fields=["status", "attempts", "last_error"])
+            return False
+
+        notification.status = Notification.Status.SENT
+        notification.sent_at = timezone.now()
+        notification.last_error = None
+        notification.save(update_fields=["status", "sent_at", "last_error"])
+        return True
+
+    @staticmethod
+    def _subject(notification: Notification) -> str:
+        return {
+            Notification.Type.CHARGE_REMINDER: "Скоро списание по подписке",
+            Notification.Type.TRIAL_END_REMINDER: "Пробный период заканчивается",
+            Notification.Type.COST_CHANGED: "Изменение стоимости подписки",
+            Notification.Type.MEMBER_LEFT: "Участник покинул подписку",
+        }.get(notification.type, "Уведомление")
