@@ -83,7 +83,7 @@ export default function Reports() {
                   fill="#8884d8"
                   label
                 >
-                  {mockCategoryData.map((entry, index) => (
+                  {mockCategoryData.map((_, index) => (
                     <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
