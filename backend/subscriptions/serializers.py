@@ -13,3 +13,13 @@ class CategorySerializer(serializers.ModelSerializer):
         model = Category
         fields = '__all__'
         read_only_fields = ['owner']
+
+
+class SubscriptionCancelSerializer(serializers.Serializer):
+    cancelled_on = serializers.DateField()
+
+    category = serializers.IntegerField(
+        source="category_id",
+        required=False,
+        allow_null=True,
+    )

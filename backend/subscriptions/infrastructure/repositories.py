@@ -1,9 +1,10 @@
-
-from datetime import date
+from subscriptions.models import AuditLog, Category, Subscription
+from datetime import date, datetime
 from decimal import Decimal
 
 from core.domain.exceptions import NotFoundError
 from subscriptions.application.repositories import (
+    AuditLogRepository,
     CategoryRecord,
     CategoryRepository,
     SubscriptionRecord,
@@ -37,19 +38,24 @@ class DjangoSubscriptionRepository(SubscriptionRepository):
         )
 
     def create(
-        self,
-        *,
-        owner_id: int,
-        name: str,
-        cost: Decimal,
-        currency: str,
-        periodicity: str,
-        next_charge_date: date,
-        custom_interval_days: int | None = None,
-        category_id: int | None = None,
-        trial_ends_on: date | None = None,
-        cost_after_trial: Decimal | None = None,
+            self,
+            *,
+            owner_id: int,
+            name: str,
+            cost: Decimal,
+            currency: str,
+            periodicity: str,
+            next_charge_date: date,
+            custom_interval_days: int | None = None,
+            category_id: int | None = None,
+            status: str = "активна",
+            trial_ends_on: date | None = None,
+            cost_after_trial: Decimal | None = None,
+            cancelled_on: date | None = None,
+            is_shared: bool = False,
+            split_type: str = "Не делится",
     ) -> SubscriptionRecord:
+
         if category_id is not None:
             category_exists = Category.objects.filter(
                 pk=category_id,
@@ -68,8 +74,12 @@ class DjangoSubscriptionRepository(SubscriptionRepository):
             next_charge_date=next_charge_date,
             custom_interval_days=custom_interval_days,
             category_id=category_id,
+            status=status,
             trial_ends_on=trial_ends_on,
             cost_after_trial=cost_after_trial,
+            cancelled_on=cancelled_on,
+            is_shared=is_shared,
+            split_type=split_type,
         )
 
     def save(
@@ -194,3 +204,23 @@ class DjangoCategoryRepository(CategoryRepository):
 
         if deleted_count == 0:
             raise NotFoundError("Категория не найдена.")
+
+class DjangoAuditLogRepository(AuditLogRepository):
+    """ORM-реализация репозитория журнала аудита."""
+
+    def create(
+        self,
+        *,
+        user_id: int,
+        entity_type: str,
+        entity_id: int,
+        action: str,
+        timestamp: datetime,
+    ) -> None:
+        AuditLog.objects.create(
+            user_id=user_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            operation=action,
+            timestamp=timestamp,
+        )

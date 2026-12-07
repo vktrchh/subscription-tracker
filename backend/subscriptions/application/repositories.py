@@ -1,6 +1,7 @@
-from datetime import date
 from decimal import Decimal
-from typing import Protocol, Sequence
+from typing import Protocol, Sequence, Mapping, Any
+from datetime import date, datetime
+
 
 
 class CategoryRecord(Protocol):
@@ -63,8 +64,12 @@ class SubscriptionRepository(Protocol):
         next_charge_date: date,
         custom_interval_days: int | None = None,
         category_id: int | None = None,
+        status: str = "активна",
         trial_ends_on: date | None = None,
         cost_after_trial: Decimal | None = None,
+        cancelled_on: date | None = None,
+        is_shared: bool = False,
+        split_type: str = "Не делится",
     ) -> SubscriptionRecord:
         ...
 
@@ -119,5 +124,20 @@ class CategoryRepository(Protocol):
         category_id: int,
         *,
         owner_id: int,
+    ) -> None:
+        ...
+
+
+class AuditLogRepository(Protocol):
+    """Интерфейс хранения записей аудита."""
+
+    def create(
+        self,
+        *,
+        user_id: int,
+        entity_type: str,
+        entity_id: int,
+        action: str,
+        timestamp: datetime,
     ) -> None:
         ...
