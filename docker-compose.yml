@@ -34,6 +34,11 @@ services:
       DB_PORT: "5432"
       EMAIL_HOST: mailhog
       EMAIL_PORT: "1025"
+      EMAIL_USE_TLS: "False"
+      EMAIL_USE_SSL: "False"
+      EMAIL_HOST_USER: ""
+      EMAIL_HOST_PASSWORD: ""
+      EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py collectstatic --noinput &&
@@ -63,6 +68,11 @@ services:
       DB_PORT: "5432"
       EMAIL_HOST: mailhog
       EMAIL_PORT: "1025"
+      EMAIL_USE_TLS: "False"
+      EMAIL_USE_SSL: "False"
+      EMAIL_HOST_USER: ""
+      EMAIL_HOST_PASSWORD: ""
+      EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
     command: [ "python", "manage.py", "run_scheduler" ]
     depends_on:
       backend:
