@@ -27,11 +27,13 @@ export function SummaryCard({ data, onEditLimit }: { data: OverviewData; onEditL
           </Text>
         </div>
       </Group>
-      <Text size="sm" fw={600} inherit>
-        В год: {formatMoney(data.yearTotal, cur)}
-      </Text>
+      {data.yearTotal !== null && (
+        <Text size="sm" fw={600} inherit>
+          В год: {formatMoney(data.yearTotal, cur)}
+        </Text>
+      )}
 
-      {data.staleRateDate && (
+      {data.staleRate && (
         // Про неактуальный курс пишем словами, а не только цветом (F_Calc_7).
         <Text
           size="xs"
@@ -40,7 +42,7 @@ export function SummaryCard({ data, onEditLimit }: { data: OverviewData; onEditL
           py={6}
           style={{ background: palette.onColor, color: 'white', borderRadius: 16, alignSelf: 'flex-start' }}
         >
-          Курс валют неактуален, взят на {dayjs(data.staleRateDate).format('D MMMM')}
+          Курс валют неактуален{data.staleRateDate ? `, взят на ${dayjs(data.staleRateDate).format('D MMMM')}` : ''}
         </Text>
       )}
 

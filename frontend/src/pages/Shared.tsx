@@ -1,14 +1,8 @@
 import { SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { useState } from 'react';
-import {
-  type Member,
-  type SharedSubscription,
-  type SplitMethod,
-  mockInvite,
-  mockRecalc,
-  mockRemoveMember,
-  mockShared,
-} from '../mocks/shared';
+import { useShared, useSharedActions } from '../api/shared';
+import { QueryState } from '../components/QueryState';
+import type { Member, SharedData } from '../mocks/shared';
 import { ru } from '../i18n/ru';
 import { ConfirmModal } from './shared/ConfirmModal';
 import { InvitationCard } from './shared/InvitationCard';
@@ -23,62 +17,40 @@ type Dialog =
   | { kind: 'leave'; subId: number }
   | null;
 
-// Экран «Общие подписки» (задача #21). Пока всё на моках: см. src/mocks/shared.ts.
-// моментик: когда бэк сделает эндпоинты (share, members, leave, invitations, split), заменить useState на запросы
-// через TanStack Query, а после каждого действия обновлять данные подписки. Состояния «загрузка» и «ошибка»
-// пока не нарисованы, как и на обзоре: показывать их не из чего.
+// Экран «Общие подписки» (задача #21). Данные и действия идут через src/api/shared.ts:
+// моки это или настоящий бэк, решает переключатель в src/api/config.ts.
 // моментик: кнопка «Сделать подписку общей» (F_Share_1, POST /subscriptions/{id}/share), скорее всего, должна быть
 // в карточке подписки на экране «Подписки» (#19, Шеллер). Тут я её не делала, надо договориться.
+// моментик: если действие (пригласить, исключить и т.д.) не прошло, пользователю пока ничего не показываем:
+// окна закрываются сразу после нажатия. Надо решить, как показывать такие ошибки.
 export function Shared() {
-  const [data, setData] = useState(mockShared);
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const { data, isLoading, error, refetch } = useShared();
+  return (
+    <Stack gap="lg">
+      <Title order={2}>{ru.nav.shared}</Title>
+      <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()}>
+        {data && <SharedContent data={data} />}
+      </QueryState>
+    </Stack>
+  );
+}
 
-  const update = (subId: number, fn: (s: SharedSubscription) => SharedSubscription) =>
-    setData((d) => ({ ...d, subscriptions: d.subscriptions.map((s) => (s.id === subId ? fn(s) : s)) }));
+function SharedContent({ data }: { data: SharedData }) {
+  const act = useSharedActions();
+  const [dialog, setDialog] = useState<Dialog>(null);
 
   const sub = dialog ? data.subscriptions.find((s) => s.id === dialog.subId) : undefined;
   const owned = data.subscriptions.filter((s) => s.role === 'owner');
   const joined = data.subscriptions.filter((s) => s.role === 'member');
 
-  const accept = (id: number) =>
-    setData((d) => {
-      const inv = d.invitations.find((i) => i.id === id);
-      if (!inv) return d;
-      // Принятая подписка переезжает в «Я участник». Состав и долю в моках придумываю на ходу;
-      // в реальности придёт с бэка (POST /invitations/{id}/accept).
-      const added: SharedSubscription = mockRecalc(
-        {
-          id: 1000 + id,
-          name: inv.subscriptionName,
-          category: 'Развлечения',
-          price: inv.price,
-          currency: inv.currency,
-          periodLabel: inv.periodLabel,
-          role: 'member',
-          ownerName: inv.ownerName,
-          splitMethod: 'equal',
-          members: [
-            { userId: 77, name: inv.ownerName, email: '', isOwner: true, status: 'accepted', splitValue: null, share: null },
-            { userId: d.currentUserId, name: 'Вы', email: '', isOwner: false, status: 'accepted', splitValue: null, share: null },
-          ],
-        },
-        'equal',
-      );
-      return { ...d, invitations: d.invitations.filter((i) => i.id !== id), subscriptions: [...d.subscriptions, added] };
-    });
-
-  const decline = (id: number) => setData((d) => ({ ...d, invitations: d.invitations.filter((i) => i.id !== id) }));
-
   return (
-    <Stack gap="lg">
-      <Title order={2}>{ru.nav.shared}</Title>
-
+    <>
       {data.invitations.length > 0 && (
         <Stack gap="sm">
           <Title order={3}>Приглашения</Title>
           <SimpleGrid cols={{ base: 1, md: 2 }}>
             {data.invitations.map((inv) => (
-              <InvitationCard key={inv.id} inv={inv} onAccept={() => accept(inv.id)} onDecline={() => decline(inv.id)} />
+              <InvitationCard key={inv.id} inv={inv} onAccept={() => act.accept.mutate({ invId: inv.id })} onDecline={() => act.decline.mutate({ invId: inv.id })} />
             ))}
           </SimpleGrid>
         </Stack>
@@ -130,7 +102,7 @@ export function Shared() {
           opened
           onClose={() => setDialog(null)}
           existingEmails={sub.members.map((m) => m.email)}
-          onInvite={(email) => update(sub.id, (s) => mockInvite(s, email))}
+          onInvite={(email) => act.invite.mutate({ subId: sub.id, email })}
         />
       )}
       {sub && dialog?.kind === 'split' && (
@@ -139,7 +111,7 @@ export function Shared() {
           opened
           onClose={() => setDialog(null)}
           sub={sub}
-          onSave={(method: SplitMethod, values) => update(sub.id, (s) => mockRecalc(s, method, values))}
+          onSave={(method, values) => act.split.mutate({ subId: sub.id, method, values })}
         />
       )}
       {sub && dialog?.kind === 'kick' && (
@@ -153,7 +125,7 @@ export function Shared() {
               : `${dialog.member.name} больше не будет в подписке «${sub.name}». Доли остальных участников пересчитаются.`
           }
           confirmLabel={dialog.member.status === 'pending' ? 'Отозвать' : 'Исключить'}
-          onConfirm={() => update(sub.id, (s) => mockRemoveMember(s, dialog.member.userId))}
+          onConfirm={() => act.kick.mutate({ subId: sub.id, userId: dialog.member.userId })}
         />
       )}
       {sub && dialog?.kind === 'leave' && (
@@ -163,9 +135,9 @@ export function Shared() {
           title="Выйти из подписки?"
           text={`Вы больше не будете участвовать в «${sub.name}». У остальных участников доли пересчитаются.`}
           confirmLabel="Выйти"
-          onConfirm={() => setData((d) => ({ ...d, subscriptions: d.subscriptions.filter((s) => s.id !== sub.id) }))}
+          onConfirm={() => act.leave.mutate({ subId: sub.id })}
         />
       )}
-    </Stack>
+    </>
   );
 }
