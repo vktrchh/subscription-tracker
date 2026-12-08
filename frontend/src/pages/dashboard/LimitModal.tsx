@@ -14,9 +14,9 @@ type Props = {
 };
 
 // Окно, где пользователь задаёт или убирает месячный лимит (F_Calc_12).
-// Сейчас «сохранить» просто меняет моковые данные на экране.
-// моментик: когда будет эндпоинт PUT /settings/limit, тут надо вызвать его через useMutation
-// из TanStack Query, показывать загрузку на кнопке и ошибку, если бэк ответил не 200.
+// Само сохранение делает useSaveLimit() (src/api/overview.ts), окно только отдаёт ему значение.
+// моментик: окно закрывается сразу, не дожидаясь ответа бэка. Если бэк ответит ошибкой (например,
+// validation_error), пользователь этого не увидит. Надо дождаться ответа и показать ошибку в окне.
 export function LimitModal({ opened, onClose, currentLimit, currency, onSave }: Props) {
   const [value, setValue] = useState(currentLimit ?? '');
   const [error, setError] = useState<string | null>(null);

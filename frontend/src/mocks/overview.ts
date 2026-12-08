@@ -30,10 +30,14 @@ export type ForecastMonth = { month: string; total: string; count: number };
 export type OverviewData = {
   baseCurrency: string;
   monthTotal: string;
-  yearTotal: string;
+  // моментик: в ответе бэка /summary суммы за год нет (в хлд F_Calc_3 про месяц). Считать в интерфейсе нельзя (#17),
+  // поэтому поле необязательное: если бэк не отдал, строку «В год» просто не показываем.
+  yearTotal: string | null;
   limit: string | null;
   overLimit: string | null;
-  // Если курс валюты неактуальный, бэк отдаёт дату, на которую он взят (F_Calc_7).
+  // Курс неактуален (F_Calc_7). Бэк сейчас отдаёт только true/false (stale_rate), без даты,
+  // поэтому дата необязательная: в моках она есть, в реальных данных пока нет.
+  staleRate: boolean;
   staleRateDate: string | null;
   calendar: CalendarDay[];
   forecast: ForecastMonth[];
@@ -47,6 +51,7 @@ export const mockOverview: OverviewData = {
   yearTotal: '58686.00',
   limit: '4000.00',
   overLimit: '890.50',
+  staleRate: true,
   staleRateDate: dayjs().subtract(2, 'day').format('YYYY-MM-DD'),
   calendar: Array.from({ length: 30 }, (_, i) => ({ date: d(i), items: [] as ChargeItem[] })).map((day, i) => {
     const byDay: Record<number, ChargeItem[]> = {
