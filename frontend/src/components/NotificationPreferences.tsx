@@ -1,4 +1,6 @@
+import { useTranslation } from 'react-i18next';
 import { apiClient } from '../api/client';
+import { USE_MOCKS } from '../api/config';
 import { useState, useEffect } from 'react';
 import { Switch, Button, Group, Alert, Stack, Loader, Title } from '@mantine/core';
 
@@ -9,13 +11,17 @@ interface NotificationSettings {
 }
 
 export function NotificationPreferences() {
+  const { t } = useTranslation();
   const [remindersEnabled, setRemindersEnabled] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(!USE_MOCKS);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
   // 1. Fetch current settings on load
   useEffect(() => {
+    // Фикс (Алиса): без бэка запрос на /me падал, и на экране сразу была ошибка, хотя настройки Шеллера были готовы.
+    // Теперь в режиме моков (src/api/config.ts) запросов нет, переключатель просто работает локально.
+    if (USE_MOCKS) return;
     const fetchSettings = async () => {
       try {
         // Use the new apiClient! It automatically handles /api/v1, cookies, and errors.
@@ -30,7 +36,7 @@ export function NotificationPreferences() {
         // Show the specific error from the backend if it exists
         setMessage({ 
           type: 'error', 
-          text: error.detail || 'Could not load current settings.' 
+          text: error.detail || t('settings.notifications.loadError') 
         });
       } finally {
         setIsLoading(false);
@@ -38,7 +44,7 @@ export function NotificationPreferences() {
     };
 
     fetchSettings();
-  }, []);
+  }, [t]);
 
   // 2. Save the setting
   const handleSave = async () => {
@@ -47,17 +53,19 @@ export function NotificationPreferences() {
 
     try {
       // Use the new apiClient for PUT request
-      await apiClient('/settings/notifications', {
-        method: 'PUT',
-        body: JSON.stringify({ reminders_enabled: remindersEnabled }),
-      });
+      if (!USE_MOCKS) {
+        await apiClient('/settings/notifications', {
+          method: 'PUT',
+          body: JSON.stringify({ reminders_enabled: remindersEnabled }),
+        });
+      }
 
-      setMessage({ type: 'success', text: 'Preferences saved successfully!' });
+      setMessage({ type: 'success', text: t('settings.notifications.saveSuccess') });
     } catch (error: any) {
       console.error(error);
       setMessage({ 
         type: 'error', 
-        text: error.detail || 'Failed to save preferences. Please try again.' 
+        text: error.detail || t('settings.notifications.saveError') 
       });
     } finally {
       setIsSaving(false);
@@ -68,17 +76,17 @@ export function NotificationPreferences() {
 
   return (
     <Stack gap="md">
-      <Title order={4}>Notification Preferences</Title>
+      <Title order={4}>{t('settings.notifications.title')}</Title>
       
       <Switch
         checked={remindersEnabled}
         onChange={(event) => setRemindersEnabled(event.currentTarget.checked)}
-        label="Remind me about upcoming charges"
+        label={t('settings.notifications.toggleLabel')}
         size="md"
       />
 
       {message && (
-        <Alert color={message.type === 'success' ? 'green' : 'red'} title={message.type === 'success' ? 'Success' : 'Error'}>
+        <Alert color={message.type === 'success' ? 'green' : 'red'} title={message.type === 'success' ? t('settings.notifications.alertSuccess') : t('settings.notifications.alertError')}>
           {message.text}
         </Alert>
       )}
@@ -88,7 +96,7 @@ export function NotificationPreferences() {
           onClick={handleSave} 
           loading={isSaving}
         >
-          Save Changes
+          {t('settings.notifications.saveButton')}
         </Button>
       </Group>
     </Stack>

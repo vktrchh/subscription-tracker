@@ -3,6 +3,8 @@ import { Container, Paper, Title, TextInput, PasswordInput, Button, Text, Anchor
 import { useForm } from '@mantine/form';
 import { useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { apiClient } from '../api/client';
+import { USE_MOCKS } from '../api/config';
 import { useAuth } from '../context/AuthContext';
 
 export default function Register() {
@@ -28,10 +30,19 @@ export default function Register() {
   const handleSubmit = async (values: typeof form.values) => {
     setError(null);
     try {
-      // MOCK REGISTRATION: Simulate successful registration
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      login({ id: '2', email: values.email, base_currency: 'RUB' });
+      if (USE_MOCKS) {
+        // Пока бэк не готов, регистрация притворная (как и было у Шеллера).
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        login({ id: '2', email: values.email, base_currency: 'RUB' });
+      } else {
+        // Настоящая регистрация (хлд, п. 6.2): POST /auth/register, потом входим и берём пользователя из GET /me.
+        // моментик: не знаю, ставит ли register сессию сразу или надо отдельно логиниться. Сделала вход отдельным запросом,
+        // лишний запрос не страшен. Если бэк вернёт «email занят», показываем общий текст ошибки.
+        const { email, password } = values;
+        await apiClient('/auth/register', { method: 'POST', body: JSON.stringify({ email, password }) });
+        await apiClient('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+        login(await apiClient<Parameters<typeof login>[0]>('/me'));
+      }
       navigate('/');
     } catch (err) {
       setError(t('auth.register.emailTaken'));
