@@ -3,6 +3,8 @@ import { Container, Paper, Title, TextInput, PasswordInput, Button, Text, Anchor
 import { useForm } from '@mantine/form';
 import { useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { apiClient } from '../api/client';
+import { USE_MOCKS } from '../api/config';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
@@ -22,14 +24,16 @@ export default function Login() {
   const handleSubmit = async (values: typeof form.values) => {
     setError(null);
     try {
-      // MOCK LOGIN: Since backend is not ready, we simulate a successful login
-      // In the future, this will be: const data = await apiClient('/auth/login', { method: 'POST', body: JSON.stringify(values) });
-      
-      // Simulate network delay
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      // Fake successful login
-      login({ id: '1', email: values.email, base_currency: 'RUB' });
+      if (USE_MOCKS) {
+        // Пока бэк не готов, вход притворный (как и было у Шеллера): любой email и пароль подходят.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        login({ id: '1', email: values.email, base_currency: 'RUB' });
+      } else {
+        // Настоящий вход (хлд, п. 6.2): POST /auth/login ставит сессию, потом берём пользователя из GET /me.
+        // моментик: форму ответа /me я не знаю (в схеме пусто), беру поля id, email, base_currency как в AuthContext.
+        await apiClient('/auth/login', { method: 'POST', body: JSON.stringify(values) });
+        login(await apiClient<Parameters<typeof login>[0]>('/me'));
+      }
       navigate('/'); // Redirect to dashboard
     } catch (err) {
       setError(t('auth.login.invalidCredentials'));
