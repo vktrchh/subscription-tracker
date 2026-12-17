@@ -56,7 +56,6 @@ def resend_undelivered_notifications():
 
 
 def _deliver(notif) -> bool:
-    # TODO: подключить transport из integrations
     return True
 
 class NotificationService:
