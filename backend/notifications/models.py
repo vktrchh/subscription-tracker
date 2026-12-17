@@ -2,6 +2,19 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 
+class Reminder(models.Model):
+    subscription = models.ForeignKey("subscriptions.Subscription", on_delete=models.CASCADE)
+    period_key = models.CharField(max_length=128)
+    scheduled_for = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["subscription", "period_key"],
+                name="uniq_reminder_period",
+            )
+        ]
+
 
 class Notification(models.Model):
     class Status(models.TextChoices):

@@ -1,7 +1,7 @@
 from django.utils import timezone
 
 
-class Clock:
+class SystemClock:
     @staticmethod
     def now():
         return timezone.now()

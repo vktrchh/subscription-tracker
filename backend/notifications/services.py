@@ -1,11 +1,63 @@
 from datetime import timedelta
-
 from django.utils import timezone
 
+from django.db import transaction
+
+from core.infrastructure.clock import SystemClock
 from subscriptions.models import Subscription, SubscriptionMember
 from .gateway import NotificationGateway
-from .models import Notification
+from notifications.models import Notification, Reminder
 
+
+def send_due_reminders():
+    """
+    Job 2: формирование и отправка напоминаний.
+    """
+    now = SystemClock.now()
+    subs = Subscription.objects.filter(
+        is_active=True,
+        next_charge_date__lte=now + now.utcoffset() + __import__("datetime").timedelta(days=3),
+    )
+    sent = 0
+    with transaction.atomic():
+        for sub in subs:
+            period_key = f"reminder:{sub.id}:{sub.next_charge_date.date().isoformat()}"
+            reminder, created = Reminder.objects.get_or_create(
+                subscription=sub,
+                period_key=period_key,
+                defaults={"scheduled_for": sub.next_charge_date},
+            )
+            if created:
+                Notification.objects.create(
+                    user=sub.user,
+                    type="reminder",
+                    payload={"subscription_id": sub.id},
+                    status="pending",
+                )
+                sent += 1
+    return sent
+
+
+def resend_undelivered_notifications():
+    """
+    Job 3: повторная отправка недоставленных уведомлений.
+    """
+    pending = Notification.objects.filter(status="pending", attempts__lt=5)
+    resent = 0
+    for notif in pending:
+        ok = _deliver(notif)
+        notif.attempts += 1
+        notif.status = "sent" if ok else "pending"
+        notif.last_attempt_at = SystemClock.now()
+        notif.save(update_fields=["attempts", "status", "last_attempt_at"])
+        if ok:
+            resent += 1
+    return resent
+
+
+def _deliver(notif) -> bool:
+    # TODO: подключить transport из integrations
+    return True
 
 class NotificationService:
     @staticmethod
