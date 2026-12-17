@@ -1,11 +1,11 @@
+from django.utils import timezone
 
-from datetime import datetime, timezone
 
+class Clock:
+    @staticmethod
+    def now():
+        return timezone.now()
 
-class SystemClock:
-    """
-    Реализация Clock для получения системного времени в UTC.
-    """
-
-    def now(self) -> datetime:
-        return datetime.now(timezone.utc)
+    @staticmethod
+    def today():
+        return timezone.localdate()
