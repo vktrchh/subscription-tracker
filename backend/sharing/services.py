@@ -141,75 +141,133 @@ class SharingService:
 
     @staticmethod
     @transaction.atomic
-    def make_shared(subscription: Subscription) -> Subscription:
+    def make_shared(subscription: Subscription, by_user):
+        subscription = Subscription.objects.select_for_update().get(
+            pk=subscription.pk
+        )
+
+        SharingService._require_owner(subscription, by_user)
+
         if subscription.is_shared:
             raise ValidationError("Подписка уже является общей.")
+
         subscription.is_shared = True
         subscription.split_type = Subscription.SplitType.EQUAL
         subscription.save(update_fields=["is_shared", "split_type"])
 
-        SubscriptionMember.objects.get_or_create(
+        SubscriptionMember.objects.update_or_create(
             subscription=subscription,
             user=subscription.owner,
             defaults={
                 "role": SubscriptionMember.Role.OWNER,
                 "status": SubscriptionMember.Status.ACTIVE,
                 "joined_at": timezone.now(),
+                "share_amount": subscription.cost,
+                "share_percent": None,
             },
         )
+
         return subscription
 
     @staticmethod
     @transaction.atomic
-    def invite(subscription: Subscription, user) -> SubscriptionMember:
+    def invite(subscription: Subscription, user, by_user):
+        subscription = Subscription.objects.select_for_update().get(
+            pk=subscription.pk
+        )
+
+        SharingService._require_owner(subscription, by_user)
+
         if not subscription.is_shared:
             raise ValidationError("Подписка не является общей.")
-        if user == subscription.owner:
+
+        if user is None or not user.is_active:
+            raise ValidationError("Пользователь не найден")
+
+        if user.pk == subscription.owner_id:
             raise ValidationError("Владелец уже участвует.")
 
-        active_count = subscription.members.filter(
-            status__in=[
-                SubscriptionMember.Status.ACTIVE,
-                SubscriptionMember.Status.PENDING,
-            ]
+        occupied_statuses = [
+            SubscriptionMember.Status.ACTIVE,
+            SubscriptionMember.Status.PENDING,
+        ]
+
+        member = subscription.members.filter(user=user).first()
+
+        if member and member.status in occupied_statuses:
+            raise ValidationError(
+                "Пользователь уже приглашён или участвует."
+            )
+
+        count = subscription.members.filter(
+            status__in=occupied_statuses
         ).count()
-        if active_count >= MAX_MEMBERS:
-            raise ValidationError(f"Нельзя превышать {MAX_MEMBERS} участников.")
 
-        if subscription.members.filter(user=user).exists():
-            raise ValidationError("Пользователь уже приглашён или участвует.")
+        if count >= MAX_MEMBERS:
+            raise ValidationError(
+                f"Максимальное количество участников — {MAX_MEMBERS}."
+            )
 
-        member = SubscriptionMember.objects.create(
-            subscription=subscription,
-            user=user,
-            role=SubscriptionMember.Role.MEMBER,
-            status=SubscriptionMember.Status.PENDING,
-        )
+        if member is None:
+            member = SubscriptionMember.objects.create(
+                subscription=subscription,
+                user=user,
+                role=SubscriptionMember.Role.MEMBER,
+                status=SubscriptionMember.Status.PENDING,
+            )
+        else:
+            member.status = SubscriptionMember.Status.PENDING
+            member.invited_at = timezone.now()
+            member.joined_at = None
+            member.share_amount = None
+            member.share_percent = None
+            member.save()
+
         NotificationService.send_invite(member)
+
         return member
 
     @staticmethod
     @transaction.atomic
-    def accept(member: SubscriptionMember) -> SubscriptionMember:
+    def accept(member: SubscriptionMember, by_user):
+        member = SharingService._lock_member(member)
+
+        if member.user_id != by_user.pk:
+            raise AccessDeniedError("Нет доступа к приглашению.")
+
+        if not member.subscription.is_shared:
+            raise ValidationError("Подписка не является общей.")
+
         if member.status != SubscriptionMember.Status.PENDING:
-            raise ValidationError("Приглашение не в статусе pending.")
+            raise ValidationError("Приглашение уже обработано.")
+
         member.status = SubscriptionMember.Status.ACTIVE
         member.joined_at = timezone.now()
         member.save(update_fields=["status", "joined_at"])
 
-        # Пересчёт долей по текущей стратегии
         SharingService._recalculate(member.subscription)
+        member.refresh_from_db()
+
         NotificationService.send_accepted(member)
+
         return member
 
     @staticmethod
     @transaction.atomic
-    def decline(member: SubscriptionMember) -> SubscriptionMember:
+    def decline(member: SubscriptionMember, by_user):
+        member = SharingService._lock_member(member)
+
+        if member.user_id != by_user.pk:
+            raise AccessDeniedError("Нет доступа к приглашению.")
+
         if member.status != SubscriptionMember.Status.PENDING:
-            raise ValidationError("Приглашение не в статусе pending.")
+            raise ValidationError("Приглашение уже обработано.")
+
         member.status = SubscriptionMember.Status.DECLINED
         member.save(update_fields=["status"])
+
         NotificationService.send_declined(member)
+
         return member
 
     @staticmethod
@@ -305,27 +363,55 @@ class SharingService:
     @staticmethod
     @transaction.atomic
     def remove_member(member: SubscriptionMember, by_user):
+        member = SharingService._lock_member(member)
         subscription = member.subscription
-        if by_user != subscription.owner:
-            raise ValidationError("Удалять участников может только владелец.")
+
+        SharingService._require_owner(subscription, by_user)
+
         if member.role == SubscriptionMember.Role.OWNER:
-            raise ValidationError("Нельзя удалить владельца.")
+            raise ValidationError("Нельзя исключить владельца.")
+
+        if member.status not in (
+                SubscriptionMember.Status.ACTIVE,
+                SubscriptionMember.Status.PENDING,
+        ):
+            raise ValidationError("Пользователь не участвует в подписке.")
+
+        was_active = member.status == SubscriptionMember.Status.ACTIVE
 
         member.status = SubscriptionMember.Status.LEFT
         member.save(update_fields=["status"])
-        SharingService._recalculate(subscription)
+
+        if was_active:
+            SharingService._recalculate(subscription)
+
         NotificationService.send_member_removed(member)
 
     @staticmethod
     @transaction.atomic
-    def leave(member: SubscriptionMember):
+    def leave(member: SubscriptionMember, by_user):
+        member = SharingService._lock_member(member)
+
+        if member.user_id != by_user.pk:
+            raise AccessDeniedError("Нет доступа к подписке.")
+
         if member.role == SubscriptionMember.Role.OWNER:
-            raise ValidationError("Владелец не может выйти. Передайте владение.")
+            raise ValidationError("Владелец не может выйти из подписки.")
+
+        if member.status != SubscriptionMember.Status.ACTIVE:
+            raise ValidationError("Вы не участвуете в подписке.")
+
         member.status = SubscriptionMember.Status.LEFT
         member.save(update_fields=["status"])
-        SharingService._recalculate(member.subscription)
-        NotificationService.send_left(member)
 
+        shares = SharingService._recalculate(member.subscription)
+
+        remaining = [
+            (m.user, shares[m.id])
+            for m in SharingService._get_active_members(member.subscription)
+        ]
+
+        NotificationService.notify_member_left(member, remaining)
     @staticmethod
     def _recalculate(subscription: Subscription):
         members = SharingService._get_active_members(subscription)
@@ -411,4 +497,26 @@ class SharingService:
 
             member.save(
                 update_fields=["share_amount", "share_percent"]
+            )
+
+    @staticmethod
+    def _lock_member(member):
+        subscription = Subscription.objects.select_for_update().get(
+            pk=member.subscription_id
+        )
+
+        member = SubscriptionMember.objects.select_for_update().get(
+            pk=member.pk,
+            subscription_id=subscription.pk,
+        )
+
+        member.subscription = subscription
+
+        return member
+
+    @staticmethod
+    def _require_owner(subscription, user):
+        if subscription.owner_id != user.pk:
+            raise AccessDeniedError(
+                "Действие доступно только владельцу подписки."
             )
