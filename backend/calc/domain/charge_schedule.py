@@ -39,18 +39,27 @@ class ChargeSchedule:
 
     @staticmethod
     def next_charge_date(s: SubscriptionSnapshot, after: date) -> date | None:
-        """Первая дата списания >= after. None, если списаний больше не будет
-        (после cancel_date или при отсутствии next_charge_date)."""
+        if s.status == "приостановлена":
+            return None
+
+        if s.status == "отменена" and s.cancel_date is None:
+            return None
+
+        if s.next_charge_date is None:
+            return None
+
         if s.cancel_date is not None and after > s.cancel_date:
             return None
 
-        current = s.next_charge_date or after
+        current = s.next_charge_date
 
-        # если next_charge_date в прошлом — накатываем период вперёд
         while current < after:
-            current = add_period(current, s.periodicity, s.interval_days)
+            current = add_period(
+                current,
+                s.periodicity,
+                s.interval_days,
+            )
 
-        # если cancel_date уже прошёл — списаний нет
         if s.cancel_date is not None and current > s.cancel_date:
             return None
 

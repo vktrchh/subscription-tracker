@@ -154,6 +154,9 @@ class CalculationService:
         }
 
         for subscription in subs:
+            if ChargeSchedule.next_charge_date(subscription, today) is None:
+                continue
+
             if subscription.cost.currency not in result:
                 quote = self.rates.get(
                     subscription.cost.currency,
