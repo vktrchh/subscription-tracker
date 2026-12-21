@@ -77,19 +77,26 @@ export function useOverview() {
 
 export function useSaveLimit() {
   const qc = useQueryClient();
+
   return useMutation({
     mutationFn: async (limit: string | null) => {
       if (USE_MOCKS) return limit;
-      // моментик: эндпоинта PUT /settings/limit на бэке пока нет, тело запроса придумала сама ({"limit": "4000.00" | null}).
-      await apiClient('/settings/limit', { method: 'PUT', body: JSON.stringify({ limit }) });
+
+      await apiClient('/settings/limit', {
+        method: 'PUT',
+        body: JSON.stringify({ limit }),
+      });
+
       return limit;
     },
-    onSuccess: (limit) => {
+
+    onSuccess: async (limit) => {
       if (USE_MOCKS) {
-        qc.setQueryData<OverviewData>(KEY, (prev) => mockSaveLimit(prev ?? mockOverview, limit));
+        qc.setQueryData<OverviewData>(KEY, (prev) =>
+          mockSaveLimit(prev ?? mockOverview, limit),
+        );
       } else {
-        // На настоящем бэке пересчёт (сумма превышения) делает он, так что просто перезапрашиваем.
-        void qc.invalidateQueries({ queryKey: KEY });
+        await qc.invalidateQueries({ queryKey: KEY });
       }
     },
   });

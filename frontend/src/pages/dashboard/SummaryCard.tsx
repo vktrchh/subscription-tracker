@@ -42,7 +42,7 @@ export function SummaryCard({ data, onEditLimit }: { data: OverviewData; onEditL
           py={6}
           style={{ background: palette.onColor, color: 'white', borderRadius: 16, alignSelf: 'flex-start' }}
         >
-          Курс валют неактуален{data.staleRateDate ? `, взят на ${dayjs(data.staleRateDate).format('D MMMM')}` : ''}
+          Курс валют неактуален{data.staleRateDate ? `, взят на ${dayjs(data.staleRateDate).format('D MMMM YYYY')}` : ''}
         </Text>
       )}
 
