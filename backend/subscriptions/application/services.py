@@ -38,6 +38,14 @@ class SubscriptionService:
         """Возвращает подписки владельца."""
         return self._subscriptions.list_by_owner(owner_id)
 
+    def list_for_calc(
+            self,
+            *,
+            user_id: int,
+    ) -> Sequence[SubscriptionRecord]:
+        """Возвращает собственные и принятые общие подписки."""
+        return self._subscriptions.list_for_calc(user_id)
+
     def get(
             self,
             *,

@@ -53,6 +53,12 @@ class SubscriptionRepository(Protocol):
     ) -> Sequence[SubscriptionRecord]:
         ...
 
+    def list_for_calc(
+            self,
+            user_id: int,
+    ) -> Sequence[SubscriptionRecord]:
+        ...
+
     def create(
         self,
         *,
