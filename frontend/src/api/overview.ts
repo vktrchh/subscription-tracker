@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import dayjs from 'dayjs';
+import { moscowToday } from '../components/dates';
 import { USE_MOCKS } from './config';
 import { apiClient } from './client';
 import { type CalendarDay, type ChargeItem, type ForecastMonth, type OverviewData, mockOverview, mockSaveLimit } from '../mocks/overview';
@@ -48,7 +48,7 @@ async function fetchReal(): Promise<OverviewData> {
     byDate.set(e.date, [...(byDate.get(e.date) ?? []), item]);
   }
   const days: CalendarDay[] = Array.from({ length: 30 }, (_, i) => {
-    const date = dayjs().add(i, 'day').format('YYYY-MM-DD');
+    const date = moscowToday().add(i, 'day').format('YYYY-MM-DD');
     return { date, items: byDate.get(date) ?? [] };
   });
 

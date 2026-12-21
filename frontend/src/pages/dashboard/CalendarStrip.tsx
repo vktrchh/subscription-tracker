@@ -15,7 +15,7 @@ const cardColors = [palette.lime, palette.yellow, palette.grey];
 // Полоска из 30 ближайших дней (F_Calc_11) и карточки списаний выбранного дня.
 export function CalendarStrip({ days }: { days: CalendarDay[] }) {
   const [selected, setSelected] = useState(days[0]?.date);
-  const current = days.find((x) => x.date === selected);
+  const current = days.find((x) => x.date === selected) ?? days[0];
 
   return (
     <Stack gap="md">
@@ -25,7 +25,7 @@ export function CalendarStrip({ days }: { days: CalendarDay[] }) {
       <Box style={{ overflowX: 'auto', margin: '0 -4px', padding: '4px' }}>
         <Group gap="xs" wrap="nowrap">
           {days.map((day, i) => {
-            const active = day.date === selected;
+            const active = day.date === current?.date;
             const dt = dayjs(day.date);
             return (
               <UnstyledButton

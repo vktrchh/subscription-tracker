@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
+from zoneinfo import ZoneInfo
 
 from calc.domain.charge_schedule import ChargeSchedule
 from calc.domain.cost_calculator import CostCalculator
@@ -23,7 +24,9 @@ class CalculationService:
             base_currency: str,
             limit: Decimal | None,
     ) -> dict:
-        today = self.clock.now().date()
+        today = self.clock.now().astimezone(
+            ZoneInfo("Europe/Moscow")
+        ).date()
         subs = self._snapshots(owner_id)
 
         total = Decimal("0")
@@ -110,14 +113,18 @@ class CalculationService:
     # ---------- F_Calc_8..10 ----------
     def forecast(self, owner_id: int, base_currency: str,
                  months: int) -> list[MonthForecast]:
-        today = self.clock.now().date()
+        today = self.clock.now().astimezone(
+            ZoneInfo("Europe/Moscow")
+        ).date()
         subs = self._snapshots(owner_id)
         rates = self._rates_map(subs, base_currency, today)
         return ForecastBuilder.build(subs, months, rates, base_currency, today)
 
     # ---------- F_Calc_11 ----------
     def calendar(self, owner_id: int, days: int = 30) -> list[CalendarEvent]:
-        today = self.clock.now().date()
+        today = self.clock.now().astimezone(
+            ZoneInfo("Europe/Moscow")
+        ).date()
         subs = self._snapshots(owner_id)
         return ForecastBuilder.calendar(subs, days, today)
 
