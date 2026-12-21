@@ -1,5 +1,5 @@
 # sharing/services.py
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from types import SimpleNamespace
 from core.domain.exceptions import ConflictError, AccessDeniedError
 from django.core.exceptions import ValidationError
@@ -14,17 +14,30 @@ from notifications.services import NotificationService
 MIN_MEMBERS = 2
 MAX_MEMBERS = 10
 
+SPLIT_TYPES = {
+    "equal": Subscription.SplitType.EQUAL,
+    "percent": Subscription.SplitType.PERCENT,
+    "exact": Subscription.SplitType.EXACT,
+    "weight": Subscription.SplitType.WEIGHT,
+}
+
+
+def normalize_split_type(value):
+    aliases = {
+        stored: key for key, stored in SPLIT_TYPES.items()
+    }
+    aliases["shares"] = "weight"
+
+    return aliases.get(value, value)
+
 
 class SharingService:
     @staticmethod
     def _get_active_members(subscription):
         return list(
             subscription.members.filter(
-                status__in=[
-                    SubscriptionMember.Status.ACTIVE,
-                    SubscriptionMember.Status.PENDING,
-                ]
-            )
+                status=SubscriptionMember.Status.ACTIVE
+            ).order_by("id")
         )
 
     @staticmethod
@@ -73,12 +86,7 @@ class SharingService:
             *(m for m in members if m.id != owner.id),
         ]
 
-        method = {
-            Subscription.SplitType.EQUAL: "equal",
-            Subscription.SplitType.PERCENT: "percent",
-            Subscription.SplitType.EXACT: "exact",
-            Subscription.SplitType.WEIGHT: "weight",
-        }.get(subscription.split_type, subscription.split_type)
+        method = normalize_split_type(subscription.split_type)
 
         if method not in STRATEGY_MAP:
             raise ConflictError("Неизвестный способ деления стоимости.")
@@ -206,38 +214,91 @@ class SharingService:
 
     @staticmethod
     @transaction.atomic
-    def set_split(subscription: Subscription, split_type: str, member_shares: dict):
+    def set_split(
+            subscription: Subscription,
+            split_type: str,
+            member_shares: dict,
+            by_user,
+    ):
+        subscription = Subscription.objects.select_for_update().get(
+            pk=subscription.pk
+        )
+
+        if subscription.owner_id != by_user.pk:
+            raise AccessDeniedError(
+                "Изменять способ деления может только владелец."
+            )
+
         if not subscription.is_shared:
             raise ValidationError("Подписка не является общей.")
 
-        if split_type not in STRATEGY_MAP:
+        method = normalize_split_type(split_type)
+
+        if method not in STRATEGY_MAP:
             raise ValidationError("Неизвестный способ деления.")
 
         members = SharingService._get_active_members(subscription)
+
         if len(members) < MIN_MEMBERS:
-            raise ValidationError(f"Минимум {MIN_MEMBERS} участника.")
+            raise ValidationError(
+                f"Минимум {MIN_MEMBERS} участника."
+            )
 
-        for m in members:
-            data = member_shares.get(m.id, {})
-            if "share_amount" in data:
-                m.share_amount = Decimal(str(data["share_amount"]))
-            if "share_percent" in data:
-                m.share_percent = Decimal(str(data["share_percent"]))
-            m.save()
+        if method != "equal":
+            values = {
+                str(key): value
+                for key, value in member_shares.items()
+            }
 
-        subscription.split_type = split_type
-        subscription.save(update_fields=["split_type"])
+            expected = {str(m.user_id) for m in members}
 
-        strategy_cls = STRATEGY_MAP[split_type]
-        strategy = strategy_cls()
+            if set(values) != expected:
+                raise ValidationError(
+                    "Укажите доли всех активных участников."
+                )
+
+            for member in members:
+                try:
+                    value = Decimal(
+                        str(values[str(member.user_id)]).replace(",", ".")
+                    )
+                except (InvalidOperation, ValueError):
+                    raise ValidationError("Некорректное значение доли.")
+
+                if (
+                        not value.is_finite()
+                        or value < 0
+                        or value > Decimal("9999999.99")
+                        or value.as_tuple().exponent < -2
+                ):
+                    raise ValidationError("Некорректное значение доли.")
+
+                if method == "percent":
+                    member.share_percent = value
+
+                elif method == "weight":
+                    if (
+                            value <= 0
+                            or value > 999999
+                            or value != value.to_integral_value()
+                    ):
+                        raise ValidationError(
+                            "Вес должен быть положительным целым числом."
+                        )
+
+                    member.share_amount = value
+
+                elif method == "exact":
+                    member.share_amount = value
+
+        strategy = STRATEGY_MAP[method]()
         strategy.validate(subscription, members)
         shares = strategy.calculate(subscription, members)
 
-        for m in members:
-            if split_type == Subscription.SplitType.EQUAL:
-                m.share_amount = shares[m.id]
-                m.share_percent = None
-                m.save(update_fields=["share_amount", "share_percent"])
+        subscription.split_type = SPLIT_TYPES[method]
+        subscription.save(update_fields=["split_type"])
+
+        SharingService._save_shares(members, method, shares)
 
         return shares
 
@@ -268,23 +329,86 @@ class SharingService:
     @staticmethod
     def _recalculate(subscription: Subscription):
         members = SharingService._get_active_members(subscription)
-        if len(members) < MIN_MEMBERS:
-            subscription.is_shared = False
-            subscription.split_type = Subscription.SplitType.NONE
-            subscription.save(update_fields=["is_shared", "split_type"])
-            return
 
-        split_type = subscription.split_type
-        if split_type in (Subscription.SplitType.NONE, ""):
-            split_type = Subscription.SplitType.EQUAL
-            subscription.split_type = split_type
-            subscription.save(update_fields=["split_type"])
+        owner = next(
+            (
+                m for m in members
+                if m.user_id == subscription.owner_id
+            ),
+            None,
+        )
 
-        strategy = STRATEGY_MAP[split_type]()
+        if owner is None:
+            raise ConflictError(
+                "В общей подписке отсутствует владелец."
+            )
+
+        method = normalize_split_type(subscription.split_type)
+
+        if method not in STRATEGY_MAP:
+            raise ConflictError("Неизвестный способ деления.")
+
+        if method == "weight":
+            for member in members:
+                if not member.share_amount:
+                    member.share_amount = Decimal("1")
+
+        elif method == "percent":
+            total_percent = sum(
+                Decimal(m.share_percent or 0)
+                for m in members
+            )
+
+            for member in members:
+                percent = Decimal(member.share_percent or 0)
+
+                if total_percent > 0:
+                    member.share_percent = (
+                            percent * Decimal("100") / total_percent
+                    ).quantize(
+                        Decimal("0.01"),
+                        rounding=ROUND_DOWN,
+                    )
+                else:
+                    member.share_percent = Decimal("0")
+
+            owner.share_percent += Decimal("100") - sum(
+                m.share_percent for m in members
+            )
+
+        elif method == "exact":
+            other_total = Decimal("0")
+
+            for member in members:
+                if member.id != owner.id:
+                    member.share_amount = Decimal(
+                        member.share_amount or 0
+                    )
+                    other_total += member.share_amount
+
+            owner.share_amount = subscription.cost - other_total
+
+        strategy = STRATEGY_MAP[method]()
         strategy.validate(subscription, members)
+
         shares = strategy.calculate(subscription, members)
 
-        for m in members:
-            if split_type == Subscription.SplitType.EQUAL:
-                m.share_amount = shares[m.id]
-                m.save(update_fields=["share_amount"])
+        subscription.split_type = SPLIT_TYPES[method]
+        subscription.save(update_fields=["split_type"])
+
+        SharingService._save_shares(members, method, shares)
+
+        return shares
+
+    @staticmethod
+    def _save_shares(members, method, shares):
+        for member in members:
+            if method in ("equal", "percent"):
+                member.share_amount = shares[member.id]
+
+            if method != "percent":
+                member.share_percent = None
+
+            member.save(
+                update_fields=["share_amount", "share_percent"]
+            )
