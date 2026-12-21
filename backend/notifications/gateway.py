@@ -18,11 +18,11 @@ class NotificationGateway:
         message: str,
     ) -> Notification:
         obj, _ = Notification.objects.get_or_create(
+            user=user,
             subscription=subscription,
             type=notif_type,
             period_key=period_key,
             defaults={
-                "user": user,
                 "due_at": due_at,
                 "message": message,
                 "status": Notification.Status.PENDING,

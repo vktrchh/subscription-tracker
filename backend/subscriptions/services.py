@@ -1,6 +1,7 @@
 from core.infrastructure.clock import SystemClock
 from core.infrastructure.unit_of_work import DjangoUnitOfWork
 from subscriptions.models import Subscription, ChargeEvent
+from django.db.models import Q
 
 from datetime import timedelta
 from django.db import transaction
@@ -26,11 +27,30 @@ def get_subscription_service() -> SubscriptionService:
             repository=DjangoAuditLogRepository(),
         ),
     )
+
+
 def get_category_service() -> CategoryService:
     return CategoryService(
         categories=DjangoCategoryRepository(),
         unit_of_work=DjangoUnitOfWork(),
     )
+
+
+def get_reminder_candidates(target, *, trial=False):
+    date_field = "trial_ends_on" if trial else "next_charge_date"
+
+    return list(
+        Subscription.objects.filter(
+            status=Subscription.Status.ACTIVE,
+            **{date_field: target},
+        )
+        .filter(
+            Q(cancelled_on__isnull=True)
+            | Q(cancelled_on__gt=target)
+        )
+        .select_related("owner")
+    )
+
 
 def process_due_charges():
     """
@@ -58,6 +78,7 @@ def process_due_charges():
 
 
 __all__ = [
+    "get_reminder_candidates",
     "SubscriptionService",
     "get_subscription_service",
     "CategoryService",
