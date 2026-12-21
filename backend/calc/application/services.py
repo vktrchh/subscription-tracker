@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from calc.domain.charge_schedule import ChargeSchedule
 from calc.domain.cost_calculator import CostCalculator
@@ -31,6 +31,9 @@ class CalculationService:
         exchange_rates = {}
 
         for subscription in subs:
+            if subscription.status != "активна":
+                continue
+
             if subscription.cost.currency == base_currency:
                 rate = Decimal("1")
             else:
@@ -63,13 +66,31 @@ class CalculationService:
                 base_currency,
             ).amount
 
-        total = total.quantize(Decimal("0.01"))
+        year_total = (total * Decimal("12")).quantize(
+            Decimal("0.01"),
+            rounding=ROUND_HALF_UP,
+        )
+
+        total = total.quantize(
+            Decimal("0.01"),
+            rounding=ROUND_HALF_UP,
+        )
+
+        if limit is not None:
+            limit = limit.quantize(
+                Decimal("0.01"),
+                rounding=ROUND_HALF_UP,
+            )
 
         over = (total - limit) if limit is not None else Decimal("0")
-        over = max(over, Decimal("0")).quantize(Decimal("0.01"))
+        over = max(over, Decimal("0")).quantize(
+            Decimal("0.01"),
+            rounding=ROUND_HALF_UP,
+        )
 
         return {
             "total": str(total),
+            "year_total": str(year_total),
             "currency": base_currency,
             "limit": str(limit) if limit is not None else None,
             "over_limit": str(over),
@@ -118,6 +139,7 @@ class CalculationService:
             ),
             cancel_date=r.cancelled_on,
             next_charge_date=r.next_charge_date,
+            status=r.status,
         )
 
     def _rates_map(

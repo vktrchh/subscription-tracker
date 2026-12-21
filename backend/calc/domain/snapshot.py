@@ -17,3 +17,4 @@ class SubscriptionSnapshot:
     cost_after_trial: Optional[Money] = None
     cancel_date: Optional[date] = None
     next_charge_date: Optional[date] = None
+    status: str = "активна"
