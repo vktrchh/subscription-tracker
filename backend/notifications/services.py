@@ -102,30 +102,47 @@ class NotificationService:
 
     @staticmethod
     def deliver_due() -> int:
-        now = timezone.now()
+        now = SystemClock.now()
 
-        notifications = Notification.objects.filter(
+        candidates = Notification.objects.filter(
+            due_at__lte=now,
             attempts__lt=F("max_attempts"),
         ).filter(
-            Q(
-                status=Notification.Status.PENDING,
-                due_at__lte=now,
+            Q(status=Notification.Status.PENDING)
+            | (
+                    Q(status=Notification.Status.FAILED)
+                    & (
+                            Q(next_attempt_at__lte=now)
+                            | Q(next_attempt_at__isnull=True)
+                    )
             )
-            | Q(
-                status=Notification.Status.FAILED,
-                next_attempt_at__lte=now,
-            )
-            | Q(
-                status=Notification.Status.FAILED,
-                next_attempt_at__isnull=True,
-            )
-        ).select_related("user").order_by("due_at", "id")
+        )
+
+        notification_ids = list(
+            candidates.order_by("due_at", "id")
+            .values_list("id", flat=True)
+        )
 
         sent = 0
 
-        for notification in notifications:
-            if NotificationGateway.deliver(notification):
-                sent += 1
+        for notification_id in notification_ids:
+            with transaction.atomic():
+                notification = (
+                    candidates
+                    .select_for_update(
+                        of=("self",),
+                        skip_locked=True,
+                    )
+                    .select_related("user")
+                    .filter(id=notification_id)
+                    .first()
+                )
+
+                if notification is None:
+                    continue
+
+                if NotificationGateway.deliver(notification):
+                    sent += 1
 
         return sent
 
