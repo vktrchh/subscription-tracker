@@ -1,7 +1,11 @@
 # sharing/services.py
 from decimal import Decimal, InvalidOperation, ROUND_DOWN
 from types import SimpleNamespace
-from core.domain.exceptions import ConflictError, AccessDeniedError
+from core.domain.exceptions import (
+    ConflictError,
+    AccessDeniedError,
+    NotFoundError,
+)
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -32,6 +36,182 @@ def normalize_split_type(value):
 
 
 class SharingService:
+    @staticmethod
+    def get_member(subscription_id, user_id):
+        member = SubscriptionMember.objects.filter(
+            subscription_id=subscription_id,
+            user_id=user_id,
+            subscription__is_shared=True,
+        ).first()
+
+        if member is None:
+            raise NotFoundError("Участник не найден.")
+
+        return member
+
+    @staticmethod
+    def get_invitation(invitation_id, user_id):
+        member = SubscriptionMember.objects.filter(
+            pk=invitation_id,
+            user_id=user_id,
+            role=SubscriptionMember.Role.MEMBER,
+        ).first()
+
+        if member is None:
+            raise NotFoundError("Приглашение не найдено.")
+
+        return member
+
+    @staticmethod
+    def _display_name(user, current_user_id):
+        if user.pk == current_user_id:
+            return "Вы"
+
+        return user.get_full_name() or user.get_username().split("@")[0]
+
+    @staticmethod
+    def _period_label(subscription):
+        labels = {
+            Subscription.Periodicity.WEEK: "раз в неделю",
+            Subscription.Periodicity.MONTH: "раз в месяц",
+            Subscription.Periodicity.QUARTER: "раз в квартал",
+            Subscription.Periodicity.YEAR: "раз в год",
+        }
+
+        if subscription.periodicity == Subscription.Periodicity.CUSTOM:
+            return f"каждые {subscription.custom_interval_days} дн."
+
+        return labels.get(
+            subscription.periodicity,
+            subscription.periodicity,
+        )
+
+    @staticmethod
+    def list_shared(user):
+        from subscriptions.services import get_subscription_service
+
+        subscriptions = [
+            sub
+            for sub in get_subscription_service().list_for_calc(
+                user_id=user.pk,
+            )
+            if sub.is_shared
+        ]
+
+        owned_ids = [
+            sub.pk for sub in subscriptions
+            if sub.owner_id == user.pk
+        ]
+
+        additional_members = {}
+
+        for member in SubscriptionMember.objects.filter(
+            subscription_id__in=owned_ids,
+            status__in=[
+                SubscriptionMember.Status.PENDING,
+                SubscriptionMember.Status.DECLINED,
+            ],
+        ).select_related("user"):
+            additional_members.setdefault(
+                member.subscription_id, []
+            ).append(member)
+
+        status_map = {
+            SubscriptionMember.Status.ACTIVE: "accepted",
+            SubscriptionMember.Status.PENDING: "pending",
+            SubscriptionMember.Status.DECLINED: "declined",
+        }
+
+        result = []
+
+        for sub in subscriptions:
+            is_owner = sub.owner_id == user.pk
+            method = normalize_split_type(sub.split_type)
+
+            members = list(sub.calc_members)
+            members += additional_members.get(sub.pk, [])
+
+            member_data = []
+
+            for member in members:
+                active = (
+                    member.status == SubscriptionMember.Status.ACTIVE
+                )
+
+                share = None
+                split_value = None
+
+                if active:
+                    share = SharingService.get_user_share(
+                        sub, member.user_id, sub.cost
+                    )
+
+                    if method == "percent":
+                        split_value = f"{member.share_percent or 0:.2f}"
+                    elif method == "exact":
+                        split_value = f"{member.share_amount or 0:.2f}"
+                    elif method == "weight":
+                        split_value = f"{member.share_amount or 1:.0f}"
+
+                member_data.append({
+                    "userId": member.user_id,
+                    "name": SharingService._display_name(
+                        member.user, user.pk
+                    ),
+                    "email": (
+                        member.user.email
+                        if is_owner or member.user_id == user.pk
+                        else ""
+                    ),
+                    "isOwner": member.user_id == sub.owner_id,
+                    "status": status_map[member.status],
+                    "splitValue": split_value,
+                    "share": f"{share:.2f}" if share is not None else None,
+                })
+
+            result.append({
+                "id": sub.pk,
+                "name": sub.name,
+                "category": (
+                    sub.category.name if sub.category else "Без категории"
+                ),
+                "price": f"{sub.cost:.2f}",
+                "currency": sub.currency,
+                "periodLabel": SharingService._period_label(sub),
+                "role": "owner" if is_owner else "member",
+                "ownerName": SharingService._display_name(
+                    sub.owner, user.pk
+                ),
+                "splitMethod": "shares" if method == "weight" else method,
+                "members": member_data,
+            })
+
+        invitations = SubscriptionMember.objects.filter(
+            user_id=user.pk,
+            status=SubscriptionMember.Status.PENDING,
+            subscription__is_shared=True,
+        ).select_related("subscription__owner")
+
+        return {
+            "currentUserId": user.pk,
+            "subscriptions": result,
+            "invitations": [
+                {
+                    "id": member.pk,
+                    "subscriptionName": member.subscription.name,
+                    "ownerName": SharingService._display_name(
+                        member.subscription.owner, user.pk
+                    ),
+                    "price": f"{member.subscription.cost:.2f}",
+                    "currency": member.subscription.currency,
+                    "periodLabel": SharingService._period_label(
+                        member.subscription
+                    ),
+                }
+                for member in invitations
+            ],
+        }
+
     @staticmethod
     def _get_active_members(subscription):
         return list(
