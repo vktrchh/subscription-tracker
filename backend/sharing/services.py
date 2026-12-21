@@ -90,11 +90,12 @@ class SharingService:
     def list_shared(user):
         from subscriptions.services import get_subscription_service
 
+        all_subscriptions = get_subscription_service().list_for_calc(
+            user_id=user.pk,
+        )
+
         subscriptions = [
-            sub
-            for sub in get_subscription_service().list_for_calc(
-                user_id=user.pk,
-            )
+            sub for sub in all_subscriptions
             if sub.is_shared
         ]
 
@@ -195,6 +196,20 @@ class SharingService:
         return {
             "currentUserId": user.pk,
             "subscriptions": result,
+            "availableSubscriptions": [
+                {
+                    "id": sub.pk,
+                    "name": sub.name,
+                    "category": (
+                        sub.category.name if sub.category else "Без категории"
+                    ),
+                    "price": f"{sub.cost:.2f}",
+                    "currency": sub.currency,
+                    "periodLabel": SharingService._period_label(sub),
+                }
+                for sub in all_subscriptions
+                if not sub.is_shared and sub.owner_id == user.pk
+            ],
             "invitations": [
                 {
                     "id": member.pk,

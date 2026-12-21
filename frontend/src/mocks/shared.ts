@@ -48,16 +48,32 @@ export type Invitation = {
   periodLabel: string;
 };
 
+export type AvailableSubscription = Pick<
+  SharedSubscription,
+  'id' | 'name' | 'category' | 'price' | 'currency' | 'periodLabel'
+>;
+
 export type SharedData = {
   currentUserId: number;
   subscriptions: SharedSubscription[];
   invitations: Invitation[];
+  availableSubscriptions: AvailableSubscription[];
 };
 
 export const ME = 1;
 
 export const mockShared: SharedData = {
   currentUserId: ME,
+  availableSubscriptions: [
+    {
+      id: 3,
+      name: 'GitHub Copilot',
+      category: 'Работа',
+      price: '100.00',
+      currency: 'USD',
+      periodLabel: 'раз в год',
+    },
+  ],
   invitations: [
     { id: 101, subscriptionName: 'Яндекс Плюс Семья', ownerName: 'Вика', price: '399.00', currency: 'RUB', periodLabel: 'раз в месяц' },
   ],

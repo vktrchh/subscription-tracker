@@ -1,4 +1,7 @@
-import {SimpleGrid, Stack, Text, Title} from '@mantine/core';
+import {
+    Button, Group, Modal, Select,
+    SimpleGrid, Stack, Text, Title
+} from '@mantine/core';
 import {useState} from 'react';
 import {useShared, useSharedActions} from '../api/shared';
 import {QueryState} from '../components/QueryState';
@@ -38,6 +41,8 @@ export function Shared() {
 function SharedContent({data}: { data: SharedData }) {
     const act = useSharedActions();
     const [dialog, setDialog] = useState<Dialog>(null);
+    const [shareOpened, setShareOpened] = useState(false);
+    const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
 
     const sub = dialog ? data.subscriptions.find((s) => s.id === dialog.subId) : undefined;
     const owned = data.subscriptions.filter((s) => s.role === 'owner');
@@ -63,10 +68,21 @@ function SharedContent({data}: { data: SharedData }) {
             )}
 
             <Stack gap="sm">
-                <Title order={3}>Мои общие подписки</Title>
+                <Group justify="space-between">
+                    <Title order={3}>Мои общие подписки</Title>
+
+                    <Button
+                        disabled={data.availableSubscriptions.length === 0}
+                        onClick={() => {
+                            setSelectedSubId(null);
+                            setShareOpened(true);
+                        }}
+                    >
+                        Сделать подписку общей
+                    </Button>
+                </Group>
                 {owned.length === 0 ? (
-                    <Text c="dimmed">У вас пока нет общих подписок. Сделать подписку общей можно в разделе
-                        «Подписки».</Text>
+                    <Text c="dimmed">У вас пока нет общих подписок.</Text>
                 ) : (
                     <SimpleGrid cols={{base: 1, md: 2}}>
                         {owned.map((s) => (
@@ -104,6 +120,48 @@ function SharedContent({data}: { data: SharedData }) {
             )}
 
             {/* Окна. key со счётчиком состава нужен, чтобы окно деления каждый раз открывалось с актуальными данными. */}
+            <Modal
+                opened={shareOpened}
+                onClose={() => {
+                    if (!act.makeShared.isPending) {
+                        setShareOpened(false);
+                    }
+                }}
+                title="Сделать подписку общей"
+                centered
+            >
+                <Stack gap="md">
+                    <Select
+                        label="Подписка"
+                        placeholder="Выберите подписку"
+                        value={selectedSubId}
+                        onChange={setSelectedSubId}
+                        disabled={act.makeShared.isPending}
+                        data={data.availableSubscriptions.map((s) => ({
+                            value: String(s.id),
+                            label: s.name,
+                        }))}
+                    />
+
+                    <Button
+                        disabled={!selectedSubId}
+                        loading={act.makeShared.isPending}
+                        onClick={() => {
+                            if (!selectedSubId) return;
+
+                            act.makeShared.mutate(
+                                {subId: Number(selectedSubId)},
+                                {
+                                    onSuccess: () => setShareOpened(false),
+                                },
+                            );
+                        }}
+                    >
+                        Сделать общей
+                    </Button>
+                </Stack>
+            </Modal>
+
             {sub && dialog?.kind === 'invite' && (
                 <InviteModal
                     opened

@@ -56,7 +56,17 @@ class InvitationSerializer(serializers.Serializer):
     periodLabel = serializers.CharField()
 
 
+class AvailableSubscriptionSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    category = serializers.CharField()
+    price = serializers.CharField()
+    currency = serializers.CharField()
+    periodLabel = serializers.CharField()
+
+
 class SharedDataSerializer(serializers.Serializer):
     currentUserId = serializers.IntegerField()
     subscriptions = SharedSubscriptionSerializer(many=True)
     invitations = InvitationSerializer(many=True)
+    availableSubscriptions = AvailableSubscriptionSerializer(many=True)
