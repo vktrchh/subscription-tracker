@@ -1,4 +1,4 @@
-
+from django.core.exceptions import ValidationError as DjangoValidationError
 from collections.abc import Mapping
 from typing import Any
 
@@ -61,6 +61,21 @@ def exception_handler(exc: Exception, context: dict) -> Response:
 
     Поддерживает CoreError и стандартные исключения DRF.
     """
+    if isinstance(exc, DjangoValidationError):
+        fields = (
+            exc.message_dict
+            if hasattr(exc, "error_dict")
+            else {"non_field_errors": exc.messages}
+        )
+
+        return Response(
+            {
+                "code": "validation_error",
+                "detail": "; ".join(exc.messages),
+                "fields": fields,
+            },
+            status=400,
+        )
 
     if isinstance(exc, CoreError):
         data = {

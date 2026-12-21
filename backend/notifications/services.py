@@ -124,14 +124,22 @@ class NotificationService:
 
 
     @staticmethod
-    def notify_member_left(member: SubscriptionMember) -> None:
-        sub = member.subscription
-        NotificationGateway.create_event(
-            user=sub.owner,
-            notif_type=Notification.Type.MEMBER_LEFT,
-            subscription=sub,
-            message=f"Участник {member.user} вышел из подписки «{sub.name}».",
-        )
+    @staticmethod
+    def notify_member_left(member, remaining):
+        subscription = member.subscription
+
+        for user, share in remaining:
+            NotificationGateway.create_event(
+                user=user,
+                notif_type=Notification.Type.MEMBER_LEFT,
+                subscription=subscription,
+                message=(
+                    f"Участник {member.user.email} вышел "
+                    f"из подписки «{subscription.name}». "
+                    f"Ваша новая доля: "
+                    f"{share:.2f} {subscription.currency}."
+                ),
+            )
 
     @staticmethod
     def notify_cost_changed(subscription: Subscription, old_cost, new_cost) -> None:
@@ -149,3 +157,52 @@ class NotificationService:
                     f"{old_cost} → {new_cost} {subscription.currency}."
                 ),
             )
+
+    @staticmethod
+    def send_invite(member):
+        NotificationGateway.create_event(
+            user=member.user,
+            notif_type=Notification.Type.INVITE,
+            subscription=member.subscription,
+            message=(
+                f"Вас пригласили в общую подписку "
+                f"«{member.subscription.name}». "
+                "Примите или отклоните приглашение в приложении."
+            ),
+        )
+
+    @staticmethod
+    def send_accepted(member):
+        NotificationGateway.create_event(
+            user=member.subscription.owner,
+            notif_type=Notification.Type.ACCEPTED,
+            subscription=member.subscription,
+            message=(
+                f"Пользователь {member.user.email} принял "
+                f"приглашение в «{member.subscription.name}»."
+            ),
+        )
+
+    @staticmethod
+    def send_declined(member):
+        NotificationGateway.create_event(
+            user=member.subscription.owner,
+            notif_type=Notification.Type.DECLINED,
+            subscription=member.subscription,
+            message=(
+                f"Пользователь {member.user.email} отклонил "
+                f"приглашение в «{member.subscription.name}»."
+            ),
+        )
+
+    @staticmethod
+    def send_member_removed(member):
+        NotificationGateway.create_event(
+            user=member.user,
+            notif_type=Notification.Type.MEMBER_REMOVED,
+            subscription=member.subscription,
+            message=(
+                f"Вы больше не участвуете в подписке "
+                f"«{member.subscription.name}»."
+            ),
+        )

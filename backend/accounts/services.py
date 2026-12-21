@@ -195,3 +195,15 @@ def get_user_settings_service() -> UserSettingsService:
     return UserSettingsService(
         repository=DjangoUserSettingsRepository(),
     )
+
+def get_user_by_email(email: str):
+    from django.contrib.auth import get_user_model
+
+    users = list(
+        get_user_model().objects.filter(
+            email__iexact=email.strip(),
+            is_active=True,
+        )[:2]
+    )
+
+    return users[0] if len(users) == 1 else None

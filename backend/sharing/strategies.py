@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_DOWN
 from django.core.exceptions import ValidationError
 
 CENT = Decimal("0.01")
@@ -15,7 +15,7 @@ class SplitStrategy(ABC):
 
 
 def _quantize(value: Decimal) -> Decimal:
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+    return value.quantize(CENT, rounding=ROUND_DOWN)
 
 
 class EqualSplitStrategy(SplitStrategy):
@@ -30,7 +30,7 @@ class EqualSplitStrategy(SplitStrategy):
         base = _quantize(total / n)
         shares = {m.id: base for m in members}
 
-        owner = next((m for m in members if m.role == "owner"), members[0])
+        owner = next((m for m in members if m.role == "Владелец"), members[0])
         remainder = total - base * n
         shares[owner.id] = _quantize(shares[owner.id] + remainder)
         return shares
@@ -39,10 +39,19 @@ class EqualSplitStrategy(SplitStrategy):
 class PercentSplitStrategy(SplitStrategy):
 
     def validate(self, subscription, members):
-        total_percent = sum(Decimal(str(m.share_percent or 0)) for m in members)
-        if total_percent != Decimal("100"):
+        percentages = [
+            Decimal(str(m.share_percent or 0))
+            for m in members
+        ]
+
+        if any(p < 0 or p > 100 for p in percentages):
             raise ValidationError(
-                f"Сумма процентов должна быть 100, сейчас {total_percent}."
+                "Процент должен быть от 0 до 100."
+            )
+
+        if sum(percentages) != Decimal("100"):
+            raise ValidationError(
+                "Сумма процентов должна быть равна 100"
             )
 
     def calculate(self, subscription, members):
@@ -54,7 +63,7 @@ class PercentSplitStrategy(SplitStrategy):
 
         diff = total - sum(shares.values())
         if diff != 0:
-            owner = next((m for m in members if m.role == "owner"), members[0])
+            owner = next((m for m in members if m.role == "Владелец"), members[0])
             shares[owner.id] = _quantize(shares[owner.id] + diff)
         return shares
 
@@ -62,11 +71,24 @@ class PercentSplitStrategy(SplitStrategy):
 class ExactAmountSplitStrategy(SplitStrategy):
 
     def validate(self, subscription, members):
-        total = sum(Decimal(str(m.share_amount or 0)) for m in members)
-        if total != Decimal(subscription.cost):
+        amounts = [
+            Decimal(str(m.share_amount or 0))
+            for m in members
+        ]
+
+        if any(amount < 0 for amount in amounts):
             raise ValidationError(
-                f"Сумма долей ({total}) должна равняться стоимости подписки "
-                f"({subscription.cost})."
+                "Доли не могут быть отрицательными."
+            )
+
+        total = sum(amounts)
+        cost = Decimal(subscription.cost)
+        difference = cost - total
+
+        if difference != 0:
+            raise ValidationError(
+                f"Сумма долей должна равняться стоимости "
+                f"подписки. Разница: {abs(difference):.2f}."
             )
 
     def calculate(self, subscription, members):

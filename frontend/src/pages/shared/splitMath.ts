@@ -29,21 +29,36 @@ export function checkSplit(method: SplitMethod, price: string, people: Member[],
       else sum += Number(raw);
     } else {
       if (!decimal2.test(raw)) rowErrors[m.userId] = 'Число, не больше двух знаков после запятой';
-      else if (method === 'percent' && Number(raw.replace(',', '.')) <= 0) rowErrors[m.userId] = 'Процент должен быть больше 0';
+      else if (method === 'percent' && Number(raw.replace(',', '.')) > 100) rowErrors[m.userId] = 'Процент должен быть от 0 до 100';
       else sum += hundredths(raw);
     }
   }
 
   const hasRowErrors = Object.keys(rowErrors).length > 0;
   if (method === 'percent' && !hasRowErrors && sum !== 10000) {
-    const text = `${(sum / 100).toLocaleString('ru-RU')} %`;
-    return { rowErrors, totalText: `Сумма: ${text}`, totalError: `Проценты в сумме дают ${text}, а должны давать 100 %` };
-  }
-  if (method === 'exact' && !hasRowErrors && sum !== hundredths(price)) {
-    const text = (sum / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const need = (hundredths(price) / 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return { rowErrors, totalText: `Сумма: ${text}`, totalError: `Суммы в итоге дают ${text}, а должны давать ${need} (цену подписки)` };
-  }
+  return {
+    rowErrors,
+    totalText: `Сумма: ${sum / 100} %`,
+    totalError: 'Сумма процентов должна быть равна 100',
+  };
+}
+
+if (method === 'exact' && !hasRowErrors && sum !== hundredths(price)) {
+  const difference = hundredths(price) - sum;
+
+  const text = (Math.abs(difference) / 100).toLocaleString('ru-RU', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+  return {
+    rowErrors,
+    totalText: `Разница: ${text}`,
+    totalError: difference > 0
+      ? `Сумма долей меньше стоимости подписки на ${text}`
+      : `Сумма долей превышает стоимость подписки на ${text}`,
+  };
+}
   return { rowErrors, totalError: null, totalText: null };
 }
 

@@ -53,13 +53,13 @@ class DjangoSubscriptionRepository(SubscriptionRepository):
                 )
             )
             .distinct()
-            .select_related("category")
+            .select_related("category", "owner")
             .prefetch_related(
                 Prefetch(
                     "members",
                     queryset=SubscriptionMember.objects.filter(
                         status=SubscriptionMember.Status.ACTIVE,
-                    ).order_by("id"),
+                    ).select_related("user").order_by("id"),
                     to_attr="calc_members",
                 )
             )

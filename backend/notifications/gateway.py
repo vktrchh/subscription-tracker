@@ -54,7 +54,10 @@ class NotificationGateway:
         user = notification.user
 
         pref, _ = NotificationPreference.objects.get_or_create(user=user)
-        if not pref.reminders_enabled:
+        if not pref.reminders_enabled and notification.type in (
+                Notification.Type.CHARGE_REMINDER,
+                Notification.Type.TRIAL_END_REMINDER,
+        ):
             notification.status = Notification.Status.SKIPPED
             notification.save(update_fields=["status"])
             return False

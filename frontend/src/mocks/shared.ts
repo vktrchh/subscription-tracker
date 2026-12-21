@@ -48,16 +48,32 @@ export type Invitation = {
   periodLabel: string;
 };
 
+export type AvailableSubscription = Pick<
+  SharedSubscription,
+  'id' | 'name' | 'category' | 'price' | 'currency' | 'periodLabel'
+>;
+
 export type SharedData = {
   currentUserId: number;
   subscriptions: SharedSubscription[];
   invitations: Invitation[];
+  availableSubscriptions: AvailableSubscription[];
 };
 
 export const ME = 1;
 
 export const mockShared: SharedData = {
   currentUserId: ME,
+  availableSubscriptions: [
+    {
+      id: 3,
+      name: 'GitHub Copilot',
+      category: 'Работа',
+      price: '100.00',
+      currency: 'USD',
+      periodLabel: 'раз в год',
+    },
+  ],
   invitations: [
     { id: 101, subscriptionName: 'Яндекс Плюс Семья', ownerName: 'Вика', price: '399.00', currency: 'RUB', periodLabel: 'раз в месяц' },
   ],
@@ -156,7 +172,62 @@ export function mockInvite(sub: SharedSubscription, email: string): SharedSubscr
 // моментик: как именно бэк пересчитывает при процентах или точных суммах, когда одного участника не стало,
 // не написано (проценты уже не дадут 100). Для заглушки перевожу деление в «поровну».
 // Это надо уточнить у Viglitch (задача #13) и показать пользователю понятное сообщение.
-export function mockRemoveMember(sub: SharedSubscription, userId: number): SharedSubscription {
-  const left = { ...sub, members: sub.members.filter((m) => m.userId !== userId) };
-  return mockRecalc(left, 'equal');
+export function mockRemoveMember(
+  sub: SharedSubscription,
+  userId: number,
+): SharedSubscription {
+  const left = {
+    ...sub,
+    members: sub.members.filter((m) => m.userId !== userId),
+  };
+
+  const people = left.members.filter(takesPart);
+  const owner = people.find((m) => m.isOwner);
+
+  const values: Record<number, string> = Object.fromEntries(
+    people.map((m) => [m.userId, m.splitValue ?? '0']),
+  );
+
+  if (sub.splitMethod === 'percent' && owner) {
+    const total = people.reduce(
+      (sum, m) => sum + toCents(values[m.userId]),
+      0,
+    );
+
+    let distributed = 0;
+
+    for (const m of people) {
+      const percent = total > 0
+        ? Math.floor(toCents(values[m.userId]) * 10000 / total)
+        : 0;
+
+      values[m.userId] = fromCents(percent);
+      distributed += percent;
+    }
+
+    values[owner.userId] = fromCents(
+      toCents(values[owner.userId]) + 10000 - distributed,
+    );
+  }
+
+  if (sub.splitMethod === 'exact' && owner) {
+    const othersTotal = people
+      .filter((m) => !m.isOwner)
+      .reduce(
+        (sum, m) => sum + toCents(values[m.userId]),
+        0,
+      );
+
+    values[owner.userId] = fromCents(
+      toCents(sub.price) - othersTotal,
+    );
+  }
+
+  if (sub.splitMethod === 'shares') {
+    for (const m of people) {
+      values[m.userId] = m.splitValue ?? '1';
+    }
+  }
+
+  return mockRecalc(left, sub.splitMethod, values);
 }
