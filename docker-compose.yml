@@ -86,14 +86,15 @@ services:
       dockerfile: frontend/Dockerfile
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "${NGINX_BIND_ADDRESS:-127.0.0.1}:${HTTPS_PORT:-8443}:443"
     volumes:
       - static_data:/usr/share/nginx/html/static:ro
+      - "${TLS_CERT_DIR:-./nginx/certs}:/etc/nginx/certs:ro"
     depends_on:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://127.0.0.1/ || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
