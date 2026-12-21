@@ -1,32 +1,45 @@
 from datetime import date
-from django.db.models import Sum
-from django.db.models.functions import TruncMonth
+from decimal import Decimal
+from zoneinfo import ZoneInfo
 
-from reports.models import ChargeEvent
+from subscriptions.services import list_charge_events
 
 
 class ExpenseReportService:
 
     @staticmethod
-    def get_monthly_dynamics(user, start_date: date, end_date: date) -> list[dict]:
-        qs = ChargeEvent.objects.filter(
-            user=user,
-            charged_at__date__gte=start_date,
-            charged_at__date__lte=end_date,
+    def get_monthly_dynamics(
+        user,
+        start_date: date,
+        end_date: date,
+    ) -> list[dict]:
+
+        events = list_charge_events(
+            user.id,
+            start_date,
+            end_date,
         )
 
-        rows = (
-            qs.annotate(month=TruncMonth("charged_at"))
-              .values("month", "currency")
-              .annotate(total=Sum("amount"))
-              .order_by("month", "currency")
-        )
+        totals = {}
+
+        for event in events:
+            month = event["charged_at"].astimezone(
+                ZoneInfo("Europe/Moscow")
+            ).strftime("%Y-%m")
+
+            key = (month, event["currency"])
+
+            totals[key] = (
+                totals.get(key, Decimal("0.00"))
+                + event["amount"]
+            )
 
         return [
             {
-                "month": r["month"].strftime("%Y-%m"),
-                "total": format(r["total"], ".2f"),
-                "currency": r["currency"],
+                "month": month,
+                "total": format(total, ".2f"),
+                "currency": currency,
             }
-            for r in rows
+            for (month, currency), total
+            in sorted(totals.items())
         ]
