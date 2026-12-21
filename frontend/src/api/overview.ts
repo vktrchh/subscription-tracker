@@ -11,7 +11,15 @@ const KEY = ['overview'] as const;
 
 // Формы ответов бэка взяла из кода backend/calc (views.py, services.py, domain/forecast.py), в OpenAPI их пока нет.
 // моментик: когда появится схема, заменить на типы из schema.d.ts.
-type SummaryDto = { total: string; currency: string; limit: string | null; over_limit: string; stale_rate: boolean };
+type SummaryDto = {
+  total: string;
+  year_total: string;
+  currency: string;
+  limit: string | null;
+  over_limit: string;
+  stale_rate: boolean;
+  stale_rate_date: string | null;
+};
 type ForecastDto = { month: string; total: string; count: number; currency: string };
 type CalendarDto = { date: string; subscription_id: number; name: string; amount: string; currency: string };
 
@@ -47,12 +55,12 @@ async function fetchReal(): Promise<OverviewData> {
   return {
     baseCurrency: summary.currency,
     monthTotal: summary.total,
-    yearTotal: null,
+    yearTotal: summary.year_total,
     limit: summary.limit,
     // Бэк шлёт "0.00", когда превышения нет, а экрану нужен null.
     overLimit: Number(summary.over_limit) > 0 ? summary.over_limit : null,
     staleRate: summary.stale_rate,
-    staleRateDate: null,
+    staleRateDate: summary.stale_rate_date,
     calendar: days,
     forecast: forecast.map<ForecastMonth>(({ month, total, count }) => ({ month, total, count })),
   };

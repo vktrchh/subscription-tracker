@@ -18,6 +18,7 @@ class SummarySerializer(serializers.Serializer):
     limit = serializers.CharField(allow_null=True)
     over_limit = serializers.CharField()
     stale_rate = serializers.BooleanField()
+    stale_rate_date = serializers.DateField(allow_null=True)
     exchange_rates = ExchangeRateSerializer(many=True)
 
 

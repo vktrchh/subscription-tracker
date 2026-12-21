@@ -31,34 +31,32 @@ class CalculationService:
         exchange_rates = {}
 
         for subscription in subs:
-            if subscription.status != "активна":
-                continue
-
             if subscription.cost.currency == base_currency:
                 rate = Decimal("1")
             else:
-                quote = self.rates.get(
-                    subscription.cost.currency,
-                    base_currency,
-                    today,
-                )
-
-                rate = quote.rate
-                stale = stale or quote.stale
-
                 pair = (
                     subscription.cost.currency,
                     base_currency,
                 )
 
-                exchange_rates[pair] = {
-                    "base_currency": subscription.cost.currency,
-                    "quote_currency": base_currency,
-                    "rate": str(quote.rate),
-                    "date": quote.date.isoformat(),
-                    "stale": quote.stale,
-                }
+                if pair not in exchange_rates:
+                    quote = self.rates.get(
+                        subscription.cost.currency,
+                        base_currency,
+                        today,
+                    )
 
+                    stale = stale or quote.stale
+
+                    exchange_rates[pair] = {
+                        "base_currency": subscription.cost.currency,
+                        "quote_currency": base_currency,
+                        "rate": str(quote.rate),
+                        "date": quote.date.isoformat(),
+                        "stale": quote.stale,
+                    }
+
+                rate = Decimal(exchange_rates[pair]["rate"])
             total += CostCalculator.to_base_monthly(
                 subscription,
                 today,
@@ -95,6 +93,14 @@ class CalculationService:
             "limit": str(limit) if limit is not None else None,
             "over_limit": str(over),
             "stale_rate": stale,
+            "stale_rate_date": min(
+                (
+                    item["date"]
+                    for item in exchange_rates.values()
+                    if item["stale"]
+                ),
+                default=None,
+            ),
             "exchange_rates": list(exchange_rates.values()),
         }
 
