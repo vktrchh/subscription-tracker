@@ -2,6 +2,10 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
+from accounts.application.settings_service import UserSettingsService
+from accounts.infrastructure.settings_repository import (
+    DjangoUserSettingsRepository,
+)
 
 from core.domain.currencies import (
     DEFAULT_CURRENCY,
@@ -186,3 +190,8 @@ class AccountService:
         self._audit.log("account_deleted", user_id=user.id, email=user.email)
 
 
+
+def get_user_settings_service() -> UserSettingsService:
+    return UserSettingsService(
+        repository=DjangoUserSettingsRepository(),
+    )
