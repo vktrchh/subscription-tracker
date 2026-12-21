@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { USE_MOCKS } from './config';
 import { apiClient } from './client';
+import { notifications } from '@mantine/notifications';
 import {
   type SharedData,
   type SharedSubscription,
@@ -29,16 +30,54 @@ export function useShared() {
 
 // Общий помощник: в режиме моков меняем кэш руками, на настоящем бэке просто просим данные заново,
 // потому что доли пересчитывает он (хлд, п. 4.2), а не интерфейс.
-function useAction<V>(real: (v: V) => Promise<unknown>, mock: (d: SharedData, v: V) => SharedData) {
+function useAction<V>(
+  real: (v: V) => Promise<unknown>,
+  mock: (d: SharedData, v: V) => SharedData,
+) {
   const qc = useQueryClient();
+
   return useMutation({
     mutationFn: async (v: V) => {
       if (!USE_MOCKS) await real(v);
       return v;
     },
-    onSuccess: (v) => {
-      if (USE_MOCKS) qc.setQueryData<SharedData>(KEY, (d) => mock(d ?? mockShared, v));
-      else void qc.invalidateQueries({ queryKey: KEY });
+
+    onSuccess: async (v) => {
+      if (USE_MOCKS) {
+        qc.setQueryData<SharedData>(
+          KEY,
+          (d) => mock(d ?? mockShared, v),
+        );
+      } else {
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: KEY }),
+          qc.invalidateQueries({ queryKey: ['overview'] }),
+          qc.invalidateQueries({ queryKey: ['subscriptions'] }),
+        ]);
+      }
+
+      notifications.show({
+        title: 'Готово',
+        message: 'Изменения успешно сохранены',
+        color: 'green',
+      });
+    },
+
+    onError: (error) => {
+      const apiError = error as {
+        detail?: string;
+        fields?: Record<string, string[]>;
+      };
+
+      const fieldError = Object.values(apiError.fields ?? {})
+        .flat()
+        .join('. ');
+
+      notifications.show({
+        title: 'Не удалось выполнить действие',
+        message: fieldError || apiError.detail || 'Попробуйте ещё раз.',
+        color: 'red',
+      });
     },
   });
 }
