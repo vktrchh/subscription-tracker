@@ -20,3 +20,8 @@ venv/**
 .ruff_cache
 .idea
 .vscode
+nginx/certs
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx

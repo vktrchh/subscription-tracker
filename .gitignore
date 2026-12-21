@@ -227,3 +227,11 @@ __marimo__/
 # IDE
 .idea/
 *.iml
+
+
+# SSL/TLS certificates and private keys
+/nginx/certs/
+*.key
+*.pem
+*.p12
+*.pfx
