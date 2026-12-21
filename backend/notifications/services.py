@@ -2,6 +2,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from django.db import transaction
+from django.db.models import Q, F
 
 from core.infrastructure.clock import SystemClock
 from subscriptions.models import Subscription, SubscriptionMember
@@ -39,24 +40,7 @@ def send_due_reminders():
 
 
 def resend_undelivered_notifications():
-    """
-    Job 3: повторная отправка недоставленных уведомлений.
-    """
-    pending = Notification.objects.filter(status="pending", attempts__lt=5)
-    resent = 0
-    for notif in pending:
-        ok = _deliver(notif)
-        notif.attempts += 1
-        notif.status = "sent" if ok else "pending"
-        notif.last_attempt_at = SystemClock.now()
-        notif.save(update_fields=["attempts", "status", "last_attempt_at"])
-        if ok:
-            resent += 1
-    return resent
-
-
-def _deliver(notif) -> bool:
-    return True
+    return NotificationService.deliver_due()
 
 class NotificationService:
     @staticmethod
@@ -114,12 +98,30 @@ class NotificationService:
     @staticmethod
     def deliver_due() -> int:
         now = timezone.now()
+
+        notifications = Notification.objects.filter(
+            attempts__lt=F("max_attempts"),
+        ).filter(
+            Q(
+                status=Notification.Status.PENDING,
+                due_at__lte=now,
+            )
+            | Q(
+                status=Notification.Status.FAILED,
+                next_attempt_at__lte=now,
+            )
+            | Q(
+                status=Notification.Status.FAILED,
+                next_attempt_at__isnull=True,
+            )
+        ).select_related("user").order_by("due_at", "id")
+
         sent = 0
-        for n in Notification.objects.filter(
-            status=Notification.Status.PENDING, due_at__lte=now
-        ).select_related("user"):
-            if NotificationGateway.deliver(n):
+
+        for notification in notifications:
+            if NotificationGateway.deliver(notification):
                 sent += 1
+
         return sent
 
 

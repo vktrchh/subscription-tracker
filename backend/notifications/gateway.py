@@ -51,43 +51,92 @@ class NotificationGateway:
 
     @classmethod
     def deliver(cls, notification: Notification) -> bool:
+        if notification.status not in (
+                Notification.Status.PENDING,
+                Notification.Status.FAILED,
+        ):
+            return False
+
+        if notification.attempts >= notification.max_attempts:
+            return False
+
+        if (
+                notification.next_attempt_at
+                and notification.next_attempt_at > timezone.now()
+        ):
+            return False
+
         user = notification.user
 
-        pref, _ = NotificationPreference.objects.get_or_create(user=user)
+        pref, _ = NotificationPreference.objects.get_or_create(
+            user=user
+        )
+
         if not pref.reminders_enabled and notification.type in (
                 Notification.Type.CHARGE_REMINDER,
                 Notification.Type.TRIAL_END_REMINDER,
         ):
             notification.status = Notification.Status.SKIPPED
-            notification.save(update_fields=["status"])
+            notification.next_attempt_at = None
+            notification.save(
+                update_fields=["status", "next_attempt_at"]
+            )
             return False
 
-        if not user.email:
-            notification.status = Notification.Status.FAILED
-            notification.attempts += 1
-            notification.last_error = "Email не задан"
-            notification.save(update_fields=["status", "attempts", "last_error"])
-            return False
+        notification.attempts += 1
 
         try:
-            send_mail(
+            if not user.email:
+                raise ValueError("Email не задан")
+
+            sent = send_mail(
                 subject=cls._subject(notification),
                 message=notification.message,
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[user.email],
                 fail_silently=False,
             )
+
+            if sent != 1:
+                raise RuntimeError("Уведомление не доставлено")
+
         except Exception as exc:
             notification.status = Notification.Status.FAILED
-            notification.attempts += 1
             notification.last_error = str(exc)
-            notification.save(update_fields=["status", "attempts", "last_error"])
+
+            if notification.attempts < notification.max_attempts:
+                notification.next_attempt_at = (
+                        timezone.now() + Notification.RETRY_INTERVAL
+                )
+            else:
+                notification.next_attempt_at = None
+
+            notification.save(
+                update_fields=[
+                    "status",
+                    "attempts",
+                    "last_error",
+                    "next_attempt_at",
+                ]
+            )
+
             return False
 
         notification.status = Notification.Status.SENT
         notification.sent_at = timezone.now()
         notification.last_error = None
-        notification.save(update_fields=["status", "sent_at", "last_error"])
+        notification.next_attempt_at = None
+
+        notification.save(
+            update_fields=[
+                "status",
+                "sent_at",
+                "attempts",
+                "last_error",
+                "next_attempt_at",
+            ]
+        )
+
         return True
 
     @staticmethod
