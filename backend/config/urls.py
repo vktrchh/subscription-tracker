@@ -16,6 +16,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
 
     # API v1
+    path("api/v1/", include("calc.urls")),
     path(
         "api/v1/reports/",
         include("reports.presentation.urls"),
