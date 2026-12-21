@@ -1,7 +1,7 @@
 import calendar as _calendar
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal,  ROUND_HALF_UP
 
 from .charge_schedule import ChargeSchedule
 from .cost_calculator import CostCalculator
@@ -86,7 +86,10 @@ class ForecastBuilder:
         return [
             MonthForecast(
                 month=key,
-                total=buckets[key]["total"].quantize(Decimal("0.01")),
+                total=buckets[key]["total"].quantize(
+                    Decimal("0.01"),
+                    rounding=ROUND_HALF_UP,
+                ),
                 count=buckets[key]["count"],
                 currency=base_currency,
             )
@@ -123,7 +126,7 @@ class ForecastBuilder:
 
 def _horizon_end(today: date, months: int) -> date:
     """Последний день последнего месяца горизонта."""
-    idx = (today.month - 1) + months
+    idx = (today.month - 1) + (months - 1)
     y = today.year + idx // 12
     m = idx % 12 + 1
     _, last = _month_bounds(y, m)

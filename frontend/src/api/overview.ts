@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import dayjs from 'dayjs';
+import { moscowToday } from '../components/dates';
 import { USE_MOCKS } from './config';
 import { apiClient } from './client';
 import { type CalendarDay, type ChargeItem, type ForecastMonth, type OverviewData, mockOverview, mockSaveLimit } from '../mocks/overview';
@@ -11,7 +11,15 @@ const KEY = ['overview'] as const;
 
 // Формы ответов бэка взяла из кода backend/calc (views.py, services.py, domain/forecast.py), в OpenAPI их пока нет.
 // моментик: когда появится схема, заменить на типы из schema.d.ts.
-type SummaryDto = { total: string; currency: string; limit: string | null; over_limit: string; stale_rate: boolean };
+type SummaryDto = {
+  total: string;
+  year_total: string;
+  currency: string;
+  limit: string | null;
+  over_limit: string;
+  stale_rate: boolean;
+  stale_rate_date: string | null;
+};
 type ForecastDto = { month: string; total: string; count: number; currency: string };
 type CalendarDto = { date: string; subscription_id: number; name: string; amount: string; currency: string };
 
@@ -40,19 +48,19 @@ async function fetchReal(): Promise<OverviewData> {
     byDate.set(e.date, [...(byDate.get(e.date) ?? []), item]);
   }
   const days: CalendarDay[] = Array.from({ length: 30 }, (_, i) => {
-    const date = dayjs().add(i, 'day').format('YYYY-MM-DD');
+    const date = moscowToday().add(i, 'day').format('YYYY-MM-DD');
     return { date, items: byDate.get(date) ?? [] };
   });
 
   return {
     baseCurrency: summary.currency,
     monthTotal: summary.total,
-    yearTotal: null,
+    yearTotal: summary.year_total,
     limit: summary.limit,
     // Бэк шлёт "0.00", когда превышения нет, а экрану нужен null.
     overLimit: Number(summary.over_limit) > 0 ? summary.over_limit : null,
     staleRate: summary.stale_rate,
-    staleRateDate: null,
+    staleRateDate: summary.stale_rate_date,
     calendar: days,
     forecast: forecast.map<ForecastMonth>(({ month, total, count }) => ({ month, total, count })),
   };
@@ -69,19 +77,26 @@ export function useOverview() {
 
 export function useSaveLimit() {
   const qc = useQueryClient();
+
   return useMutation({
     mutationFn: async (limit: string | null) => {
       if (USE_MOCKS) return limit;
-      // моментик: эндпоинта PUT /settings/limit на бэке пока нет, тело запроса придумала сама ({"limit": "4000.00" | null}).
-      await apiClient('/settings/limit', { method: 'PUT', body: JSON.stringify({ limit }) });
+
+      await apiClient('/settings/limit', {
+        method: 'PUT',
+        body: JSON.stringify({ limit }),
+      });
+
       return limit;
     },
-    onSuccess: (limit) => {
+
+    onSuccess: async (limit) => {
       if (USE_MOCKS) {
-        qc.setQueryData<OverviewData>(KEY, (prev) => mockSaveLimit(prev ?? mockOverview, limit));
+        qc.setQueryData<OverviewData>(KEY, (prev) =>
+          mockSaveLimit(prev ?? mockOverview, limit),
+        );
       } else {
-        // На настоящем бэке пересчёт (сумма превышения) делает он, так что просто перезапрашиваем.
-        void qc.invalidateQueries({ queryKey: KEY });
+        await qc.invalidateQueries({ queryKey: KEY });
       }
     },
   });

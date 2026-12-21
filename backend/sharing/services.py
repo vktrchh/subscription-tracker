@@ -1,5 +1,7 @@
 # sharing/services.py
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
+from types import SimpleNamespace
+from core.domain.exceptions import ConflictError, AccessDeniedError
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -24,6 +26,110 @@ class SharingService:
                 ]
             )
         )
+
+    @staticmethod
+    def get_user_share(
+            subscription,
+            user_id: int,
+            amount: Decimal,
+    ) -> Decimal:
+        """Возвращает личную стоимость подписки без изменения БД."""
+        amount = Decimal(amount)
+
+        if not subscription.is_shared:
+            if subscription.owner_id != user_id:
+                raise AccessDeniedError("Нет доступа к подписке.")
+            return amount
+
+        members = list(subscription.calc_members)
+
+        if not any(
+                m.user_id != subscription.owner_id
+                for m in members
+        ):
+            if user_id != subscription.owner_id:
+                raise AccessDeniedError("Нет доступа к подписке.")
+            return amount
+
+        owner = next(
+            (m for m in members if m.user_id == subscription.owner_id),
+            None,
+        )
+
+        member = next(
+            (m for m in members if m.user_id == user_id),
+            None,
+        )
+
+        if member is None:
+            raise AccessDeniedError("Нет доступа к подписке.")
+
+        if owner is None:
+            raise ConflictError("В общей подписке отсутствует владелец.")
+
+        # Владелец первым, чтобы остаток округления относился на него.
+        members = [
+            owner,
+            *(m for m in members if m.id != owner.id),
+        ]
+
+        method = {
+            Subscription.SplitType.EQUAL: "equal",
+            Subscription.SplitType.PERCENT: "percent",
+            Subscription.SplitType.EXACT: "exact",
+            Subscription.SplitType.WEIGHT: "weight",
+        }.get(subscription.split_type, subscription.split_type)
+
+        if method not in STRATEGY_MAP:
+            raise ConflictError("Неизвестный способ деления стоимости.")
+
+        if method == "percent":
+            percentages = [
+                Decimal(m.share_percent or 0)
+                for m in members
+            ]
+
+            if any(p < 0 for p in percentages) or sum(percentages) > 100:
+                raise ConflictError("Некорректные доли участников.")
+
+        strategy = STRATEGY_MAP[method]()
+        price = SimpleNamespace(cost=amount)
+
+        if method == "exact":
+            original_cost = Decimal(subscription.cost)
+            shares = strategy.calculate(price, members)
+
+            if (
+                    original_cost <= 0
+                    or any(s < 0 for s in shares.values())
+                    or sum(shares.values()) > original_cost
+            ):
+                raise ConflictError("Некорректные доли участников.")
+
+            shares = {
+                member_id: (
+                        share * amount / original_cost
+                ).quantize(
+                    Decimal("0.01"),
+                    rounding=ROUND_HALF_UP,
+                )
+                for member_id, share in shares.items()
+            }
+
+            shares[owner.id] += amount - sum(shares.values())
+
+        else:
+            if method == "weight":
+                try:
+                    strategy.validate(price, members)
+                except ValidationError as exc:
+                    raise ConflictError(
+                        "Некорректные доли участников."
+                    ) from exc
+
+            shares = strategy.calculate(price, members)
+
+        return shares[member.id]
 
     @staticmethod
     @transaction.atomic

@@ -9,6 +9,7 @@ from calc.infrastructure.exchange_rate_repository import (
 
 from core.infrastructure.clock import SystemClock
 from subscriptions.services import get_subscription_service
+from sharing.services import SharingService
 
 
 class CalculationSubscriptionReader:
@@ -17,8 +18,15 @@ class CalculationSubscriptionReader:
         self.subscription_service = get_subscription_service()
 
     def list_for_calc(self, owner_id: int):
-        return self.subscription_service.list(
-            owner_id=owner_id,
+        return self.subscription_service.list_for_calc(
+            user_id=owner_id,
+        )
+
+    def cost_for_user(self, subscription, user_id, amount):
+        return SharingService.get_user_share(
+            subscription,
+            user_id,
+            amount,
         )
 
 

@@ -1,73 +1,116 @@
-from decimal import Decimal
-from calc.application.exchange_rates import ExchangeRateUnavailable
+from drf_spectacular.utils import extend_schema
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from accounts.services import get_user_settings_service
+from calc.application.exchange_rates import ExchangeRateUnavailable
 from calc.services import get_calculation_service
+from core.domain.exceptions import ServiceUnavailableError
+
+from calc.serializers import (
+    SummarySerializer,
+    ForecastQuerySerializer,
+    ForecastMonthSerializer,
+    CalendarEventSerializer,
+    LimitUpdateSerializer,
+    LimitResponseSerializer,
+)
 
 
+@extend_schema(responses=SummarySerializer)
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def summary(request):
+    settings = get_user_settings_service().get_settings(
+        request.user.pk,
+    )
+
     svc = get_calculation_service()
-    limit = getattr(request.user.settings, "monthly_limit", None)
-    base = request.user.base_currency
 
     try:
         result = svc.monthly_summary(
             request.user.pk,
-            base,
-            limit,
+            settings.base_currency,
+            settings.monthly_limit,
         )
     except ExchangeRateUnavailable as exc:
-        return Response(
-            {
-                "code": "exchange_rate_unavailable",
-                "detail": str(exc),
-            },
-            status=503,
-        )
+        raise ServiceUnavailableError(
+            "Не удалось получить курс валют."
+        ) from exc
 
-    return Response(result)
+    return Response(SummarySerializer(result).data)
 
 
+@extend_schema(
+    parameters=[ForecastQuerySerializer],
+    responses=ForecastMonthSerializer(many=True),
+)
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def forecast(request):
-    months = int(request.query_params.get("months", 3))
+    query = ForecastQuerySerializer(
+        data=request.query_params,
+    )
+    query.is_valid(raise_exception=True)
 
-    if not 1 <= months <= 12:
-        return Response(
-            {
-                "code": "validation_error",
-                "detail": "months должен быть 1..12",
-            },
-            status=400,
-        )
+    settings = get_user_settings_service().get_settings(
+        request.user.pk,
+    )
 
     svc = get_calculation_service()
 
     try:
         result = svc.forecast(
             request.user.pk,
-            request.user.base_currency,
-            months,
+            settings.base_currency,
+            query.validated_data["months"],
         )
     except ExchangeRateUnavailable as exc:
-        return Response(
-            {
-                "code": "exchange_rate_unavailable",
-                "detail": str(exc),
-            },
-            status=503,
-        )
+        raise ServiceUnavailableError(
+            "Не удалось получить курс валют."
+        ) from exc
 
-    return Response([mf.__dict__ for mf in result])
+    return Response(
+        ForecastMonthSerializer(result, many=True).data,
+    )
 
 
+@extend_schema(
+    responses=CalendarEventSerializer(many=True),
+)
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def calendar(request):
     svc = get_calculation_service()
-    return Response(svc.calendar(request.user.pk, request.user.base_currency, 30))
+
+    result = svc.calendar(
+        request.user.pk,
+        days=30,
+    )
+
+    return Response(
+        CalendarEventSerializer(result, many=True).data,
+    )
+
+
+@extend_schema(
+    request=LimitUpdateSerializer,
+    responses=LimitResponseSerializer,
+)
+@api_view(["PUT"])
+@permission_classes([IsAuthenticated])
+def update_limit(request):
+    serializer = LimitUpdateSerializer(
+        data=request.data,
+    )
+    serializer.is_valid(raise_exception=True)
+
+    settings = get_user_settings_service().set_monthly_limit(
+        request.user.pk,
+        serializer.validated_data["limit"],
+    )
+
+    return Response(
+        LimitResponseSerializer(settings).data,
+    )

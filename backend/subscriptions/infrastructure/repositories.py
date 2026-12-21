@@ -1,6 +1,8 @@
 from subscriptions.models import AuditLog, Category, Subscription
 from datetime import date, datetime
 from decimal import Decimal
+from django.db.models import Q, Prefetch
+from subscriptions.models import SubscriptionMember
 
 from core.domain.exceptions import NotFoundError
 from subscriptions.application.repositories import (
@@ -35,6 +37,32 @@ class DjangoSubscriptionRepository(SubscriptionRepository):
             Subscription.objects.filter(
                 owner_id=owner_id,
             ).select_related("category")
+        )
+
+    def list_for_calc(
+            self,
+            user_id: int,
+    ) -> list[SubscriptionRecord]:
+        return list(
+            Subscription.objects.filter(
+                Q(owner_id=user_id)
+                | Q(
+                    is_shared=True,
+                    members__user_id=user_id,
+                    members__status=SubscriptionMember.Status.ACTIVE,
+                )
+            )
+            .distinct()
+            .select_related("category")
+            .prefetch_related(
+                Prefetch(
+                    "members",
+                    queryset=SubscriptionMember.objects.filter(
+                        status=SubscriptionMember.Status.ACTIVE,
+                    ).order_by("id"),
+                    to_attr="calc_members",
+                )
+            )
         )
 
     def create(

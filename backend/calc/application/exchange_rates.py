@@ -148,7 +148,7 @@ class CachedExchangeRateProvider:
         return ExchangeRateQuote(
             rate=rate,
             date=rate_date,
-            stale=False,
+            stale=rate_date < on_date,
         )
 
     def _fallback(
