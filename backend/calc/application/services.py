@@ -122,20 +122,40 @@ class CalculationService:
     # ---------- internal ----------
     def _snapshots(self, owner_id: int) -> list[SubscriptionSnapshot]:
         rows = self.subscriptions.list_for_calc(owner_id)
-        return [self._to_snapshot(r) for r in rows]
 
-    @staticmethod
-    def _to_snapshot(r) -> SubscriptionSnapshot:
+        return [
+            self._to_snapshot(r, owner_id)
+            for r in rows
+        ]
+
+    def _to_snapshot(self, r, owner_id: int) -> SubscriptionSnapshot:
+        personal_cost = self.subscriptions.cost_for_user(
+            r,
+            owner_id,
+            r.cost,
+        )
+
+        personal_cost_after_trial = (
+            self.subscriptions.cost_for_user(
+                r,
+                owner_id,
+                r.cost_after_trial,
+            )
+            if r.cost_after_trial is not None
+            else None
+        )
+
         return SubscriptionSnapshot(
             id=r.id,
             name=r.name,
-            cost=Money(r.cost, r.currency),
+            cost=Money(personal_cost, r.currency),
             periodicity=_PERIODICITY_MAP[r.periodicity],
             interval_days=r.custom_interval_days,
             trial_end=r.trial_ends_on,
             cost_after_trial=(
-                Money(r.cost_after_trial, r.currency)
-                if r.cost_after_trial is not None else None
+                Money(personal_cost_after_trial, r.currency)
+                if personal_cost_after_trial is not None
+                else None
             ),
             cancel_date=r.cancelled_on,
             next_charge_date=r.next_charge_date,
