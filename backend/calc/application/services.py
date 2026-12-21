@@ -31,6 +31,9 @@ class CalculationService:
         exchange_rates = {}
 
         for subscription in subs:
+            if subscription.status != "активна":
+                continue
+
             if subscription.cost.currency == base_currency:
                 rate = Decimal("1")
             else:
