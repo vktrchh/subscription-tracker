@@ -17,6 +17,7 @@ urlpatterns = [
 
     # API v1
     path("api/v1/", include("calc.urls")),
+    path("api/v1/", include("accounts.urls")),
     path("api/v1/", include("sharing.urls")),
     path(
         "api/v1/reports/",
