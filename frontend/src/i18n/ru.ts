@@ -115,5 +115,7 @@ export const ru = {
     applyFilter: 'Применить фильтр',
     expensesByCategory: 'Расходы по категориям',
     monthlyDynamics: 'Динамика расходов по месяцам',
+    exportXlsxSoon: 'Выгрузка в XLSX будет подключена, когда бэк сделает экспорт.',
+    csvColumns: { name: 'Название', category: 'Категория', cost: 'Стоимость', date: 'Следующее списание' },
   }
 };

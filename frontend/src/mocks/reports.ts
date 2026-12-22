@@ -4,23 +4,23 @@ export interface CategoryExpense {
 }
 
 export interface MonthlyExpense {
-  month: string; // e.g., "Jan", "Feb"
+  month: string; // русская подпись, например «янв.», «февр.»
   amount: number;
 }
 
 // Data for the Pie Chart (by category)
 export const mockCategoryData: CategoryExpense[] = [
-  { category: 'Entertainment', amount: 150.00 },
-  { category: 'Work', amount: 100.00 },
-  { category: 'Utilities', amount: 80.50 },
-  { category: 'Uncategorized', amount: 25.00 },
+  { category: 'Развлечения', amount: 150.00 },
+  { category: 'Работа', amount: 100.00 },
+  { category: 'Коммунальные', amount: 80.50 },
+  { category: 'Без категории', amount: 25.00 },
 ];
 
 // Data for the Bar/Line Chart (by month)
 export const mockMonthlyData: MonthlyExpense[] = [
-  { month: 'Aug', amount: 120 },
-  { month: 'Sep', amount: 150 },
-  { month: 'Oct', amount: 130 },
-  { month: 'Nov', amount: 180 },
-  { month: 'Dec', amount: 250 },
+  { month: 'авг.', amount: 120 },
+  { month: 'сен.', amount: 150 },
+  { month: 'окт.', amount: 130 },
+  { month: 'ноя.', amount: 180 },
+  { month: 'дек.', amount: 250 },
 ];
