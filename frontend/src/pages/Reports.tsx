@@ -5,6 +5,7 @@ import { IconDownload, IconFileSpreadsheet, IconCalendar } from '@tabler/icons-r
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import Papa from 'papaparse';
 import { useTranslation } from 'react-i18next';
+import { formatMoney } from '../components/money';
 import { mockCategoryData, mockMonthlyData } from '../mocks/reports';
 import '@mantine/dates/styles.css';
 
@@ -15,13 +16,15 @@ export default function Reports() {
   const [dateRange, setDateRange] = useState<[Date | null, Date | null]>([null, null]);
 
   const [tableData] = useState([
-    { Name: 'Netflix', Category: 'Entertainment', Cost: '15.99', Date: '2026-12-15' },
-    { Name: 'GitHub Copilot', Category: 'Work', Cost: '100.00', Date: '2027-01-10' },
-    { Name: 'Spotify', Category: 'Entertainment', Cost: '9.99', Date: '2026-12-20' },
+    { name: 'Netflix', category: 'Развлечения', cost: '15.99', date: '2026-12-15' },
+    { name: 'GitHub Copilot', category: 'Работа', cost: '100.00', date: '2027-01-10' },
+    { name: 'Spotify', category: 'Развлечения', cost: '9.99', date: '2026-12-20' },
   ]);
 
   const exportToCSV = () => {
-    const csv = Papa.unparse(tableData);
+    // Заголовки колонок берём из словаря, чтобы в файле они были на русском (NF_Usab_1).
+    const cols = t('reports.csvColumns', { returnObjects: true }) as Record<string, string>;
+    const csv = Papa.unparse(tableData.map((r) => ({ [cols.name]: r.name, [cols.category]: r.category, [cols.cost]: r.cost, [cols.date]: r.date })));
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
@@ -34,7 +37,7 @@ export default function Reports() {
   };
 
   const exportToXLSX = () => {
-    alert("XLSX export functionality will be connected to the backend later.");
+    alert(t('reports.exportXlsxSoon'));
   };
 
   return (
@@ -87,7 +90,7 @@ export default function Reports() {
                     <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip formatter={(value) => `$${Number(value).toFixed(2)}`} />
+                <Tooltip formatter={(value) => formatMoney(Number(value).toFixed(2), 'RUB')} />
                 <Legend />
               </PieChart>
             </ResponsiveContainer>
@@ -101,7 +104,7 @@ export default function Reports() {
               <BarChart data={mockMonthlyData} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
                 <XAxis dataKey="month" />
                 <YAxis />
-                <Tooltip formatter={(value) => `$${Number(value).toFixed(2)}`} />
+                <Tooltip formatter={(value) => formatMoney(Number(value).toFixed(2), 'RUB')} />
                 <Bar dataKey="amount" fill="#0088FE" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
