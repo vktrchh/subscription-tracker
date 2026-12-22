@@ -1,125 +1,149 @@
 from datetime import timedelta
 from django.utils import timezone
 
+from zoneinfo import ZoneInfo
+from subscriptions.services import get_reminder_candidates
+
 from django.db import transaction
+from django.db.models import Q, F
 
 from core.infrastructure.clock import SystemClock
 from subscriptions.models import Subscription, SubscriptionMember
 from .gateway import NotificationGateway
-from notifications.models import Notification, Reminder
+from notifications.models import Notification
 
+def send_due_reminders() -> int:
+    today = SystemClock.now().astimezone(
+        ZoneInfo("Europe/Moscow")
+    ).date()
 
-def send_due_reminders():
-    """
-    Job 2: формирование и отправка напоминаний.
-    """
-    now = SystemClock.now()
-    subs = Subscription.objects.filter(
-        is_active=True,
-        next_charge_date__lte=now + now.utcoffset() + __import__("datetime").timedelta(days=3),
+    return (
+        NotificationService.schedule_charge_reminders(today)
+        + NotificationService.schedule_trial_reminders(today)
     )
-    sent = 0
-    with transaction.atomic():
-        for sub in subs:
-            period_key = f"reminder:{sub.id}:{sub.next_charge_date.date().isoformat()}"
-            reminder, created = Reminder.objects.get_or_create(
-                subscription=sub,
-                period_key=period_key,
-                defaults={"scheduled_for": sub.next_charge_date},
-            )
-            if created:
-                Notification.objects.create(
-                    user=sub.user,
-                    type="reminder",
-                    payload={"subscription_id": sub.id},
-                    status="pending",
-                )
-                sent += 1
-    return sent
 
 
 def resend_undelivered_notifications():
-    """
-    Job 3: повторная отправка недоставленных уведомлений.
-    """
-    pending = Notification.objects.filter(status="pending", attempts__lt=5)
-    resent = 0
-    for notif in pending:
-        ok = _deliver(notif)
-        notif.attempts += 1
-        notif.status = "sent" if ok else "pending"
-        notif.last_attempt_at = SystemClock.now()
-        notif.save(update_fields=["attempts", "status", "last_attempt_at"])
-        if ok:
-            resent += 1
-    return resent
-
-
-def _deliver(notif) -> bool:
-    return True
+    return NotificationService.deliver_due()
 
 class NotificationService:
     @staticmethod
     def schedule_charge_reminders(today=None) -> int:
-        today = today or timezone.localdate()
+        today = today or SystemClock.now().astimezone(
+            ZoneInfo("Europe/Moscow")
+        ).date()
+
         target = today + timedelta(days=1)
-        created = 0
-        qs = Subscription.objects.filter(
-            status=Subscription.Status.ACTIVE,
-            next_charge_date=target,
-        ).select_related("owner")
-        for sub in qs:
-            amount = sub.cost if not sub.trial_ends_on else sub.cost
+        processed = 0
+
+        for sub in get_reminder_candidates(target):
+            amount = sub.cost
+
+            if (
+                    sub.trial_ends_on is not None
+                    and target > sub.trial_ends_on
+                    and sub.cost_after_trial is not None
+            ):
+                amount = sub.cost_after_trial
+
             msg = (
-                f"Завтра ({sub.next_charge_date:%d.%m.%Y}) спишется "
-                f"{amount} {sub.currency} за «{sub.name}»."
+                f"Завтра ({target:%d.%m.%Y}) спишется "
+                f"{amount:.2f} {sub.currency} за «{sub.name}»."
             )
+
             NotificationGateway.create_reminder(
                 user=sub.owner,
                 notif_type=Notification.Type.CHARGE_REMINDER,
                 subscription=sub,
-                period_key=sub.next_charge_date.isoformat(),
-                due_at=timezone.now(),
+                period_key=target.isoformat(),
+                due_at=SystemClock.now(),
                 message=msg,
             )
-            created += 1
-        return created
+
+            processed += 1
+
+        return processed
 
     @staticmethod
+    @staticmethod
     def schedule_trial_reminders(today=None) -> int:
-        today = today or timezone.localdate()
+        today = today or SystemClock.now().astimezone(
+            ZoneInfo("Europe/Moscow")
+        ).date()
+
         target = today + timedelta(days=1)
-        created = 0
-        qs = Subscription.objects.filter(
-            status=Subscription.Status.ACTIVE,
-            trial_ends_on=target,
-        ).select_related("owner")
-        for sub in qs:
-            price = sub.cost_after_trial if sub.cost_after_trial is not None else sub.cost
-            msg = (
-                f"Завтра ({sub.trial_ends_on:%d.%m.%Y}) заканчивается пробный период "
-                f"«{sub.name}». Далее — {price} {sub.currency}."
+        processed = 0
+
+        for sub in get_reminder_candidates(target, trial=True):
+            price = (
+                sub.cost_after_trial
+                if sub.cost_after_trial is not None
+                else sub.cost
             )
+
+            msg = (
+                f"Завтра ({target:%d.%m.%Y}) заканчивается "
+                f"пробный период «{sub.name}». "
+                f"Далее — {price:.2f} {sub.currency}."
+            )
+
             NotificationGateway.create_reminder(
                 user=sub.owner,
                 notif_type=Notification.Type.TRIAL_END_REMINDER,
                 subscription=sub,
-                period_key=sub.trial_ends_on.isoformat(),
-                due_at=timezone.now(),
+                period_key=target.isoformat(),
+                due_at=SystemClock.now(),
                 message=msg,
             )
-            created += 1
-        return created
+
+            processed += 1
+
+        return processed
 
     @staticmethod
     def deliver_due() -> int:
-        now = timezone.now()
+        now = SystemClock.now()
+
+        candidates = Notification.objects.filter(
+            due_at__lte=now,
+            attempts__lt=F("max_attempts"),
+        ).filter(
+            Q(status=Notification.Status.PENDING)
+            | (
+                    Q(status=Notification.Status.FAILED)
+                    & (
+                            Q(next_attempt_at__lte=now)
+                            | Q(next_attempt_at__isnull=True)
+                    )
+            )
+        )
+
+        notification_ids = list(
+            candidates.order_by("due_at", "id")
+            .values_list("id", flat=True)
+        )
+
         sent = 0
-        for n in Notification.objects.filter(
-            status=Notification.Status.PENDING, due_at__lte=now
-        ).select_related("user"):
-            if NotificationGateway.deliver(n):
-                sent += 1
+
+        for notification_id in notification_ids:
+            with transaction.atomic():
+                notification = (
+                    candidates
+                    .select_for_update(
+                        of=("self",),
+                        skip_locked=True,
+                    )
+                    .select_related("user")
+                    .filter(id=notification_id)
+                    .first()
+                )
+
+                if notification is None:
+                    continue
+
+                if NotificationGateway.deliver(notification):
+                    sent += 1
+
         return sent
 
 

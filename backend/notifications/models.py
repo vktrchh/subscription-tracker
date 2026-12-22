@@ -2,20 +2,6 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 
-class Reminder(models.Model):
-    subscription = models.ForeignKey("subscriptions.Subscription", on_delete=models.CASCADE)
-    period_key = models.CharField(max_length=128)
-    scheduled_for = models.DateTimeField()
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["subscription", "period_key"],
-                name="uniq_reminder_period",
-            )
-        ]
-
-
 class Notification(models.Model):
     class Status(models.TextChoices):
         PENDING = 'Ожидает'
@@ -33,7 +19,7 @@ class Notification(models.Model):
         MEMBER_REMOVED = "Участник удалён"
         COST_CHANGED = "Изменение стоимости"
 
-    MAX_ATTEMPTS = 3
+    MAX_ATTEMPTS = 4
     RETRY_INTERVAL = timezone.timedelta(minutes=15)
 
     user = models.ForeignKey(
@@ -69,7 +55,7 @@ class Notification(models.Model):
         default=Status.PENDING
     )
     attempts = models.PositiveIntegerField(default=0)
-    max_attempts = models.PositiveIntegerField(default=3)
+    max_attempts = models.PositiveIntegerField(default=MAX_ATTEMPTS)
     next_attempt_at = models.DateTimeField(null=True, blank=True, db_index=True)
     last_error = models.TextField(blank=True, null=True)
     message = models.TextField(blank=True)
@@ -83,7 +69,7 @@ class Notification(models.Model):
         ordering = ['-created_at']
         constraints = [
             models.UniqueConstraint(
-                fields=['user', 'type', 'period_key'],
+                fields=['user', 'subscription', 'type', 'period_key'],
                 name='unique_notification_per_period',
                 condition=models.Q(period_key__isnull=False)
             )

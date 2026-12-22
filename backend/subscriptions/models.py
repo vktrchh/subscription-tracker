@@ -27,19 +27,56 @@ class Category(models.Model):
         return self.name
 
 class ChargeEvent(models.Model):
-    subscription = models.ForeignKey("subscriptions.Subscription", on_delete=models.CASCADE)
-    period_key = models.CharField(max_length=128)
-    amount = models.DecimalField(max_digits=12, decimal_places=2)
-    status = models.CharField(max_length=32, default="pending")
-    created_at = models.DateTimeField(auto_now_add=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="charge_events",
+    )
+    subscription = models.ForeignKey(
+        "subscriptions.Subscription",
+        on_delete=models.CASCADE,
+        related_name="charge_events",
+    )
+    charged_at = models.DateTimeField(
+        "Дата списания",
+        db_index=True,
+    )
+    amount = models.DecimalField(
+        "Сумма",
+        max_digits=12,
+        decimal_places=2,
+    )
+    currency = models.CharField(max_length=3)
+
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    category_name_snapshot = models.CharField(
+        max_length=30,
+        null=True,
+        blank=True,
+    )
 
     class Meta:
+        verbose_name = "Событие списания"
+        verbose_name_plural = "События списаний"
+        ordering = ["-charged_at"]
+        indexes = [
+            models.Index(
+                fields=["user", "charged_at"],
+                name="idx_user_charge_date",
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
-                fields=["subscription", "period_key"],
-                name="uniq_charge_event_period",
-            )
+                fields=["subscription", "user", "charged_at"],
+                name="uniq_charge_event_user_date",
+            ),
         ]
+
 
 class Subscription(models.Model):
     class Periodicity(models.TextChoices):
